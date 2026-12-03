@@ -157,3 +157,25 @@ test('stand geometry gets bounds covering the biggest build (fixes culling when 
   assert.equal(g.bones.length, 11, 'vanilla bones unchanged');
   assert.equal(g.description.texture_width, 64);
 });
+
+test('tint test S9: four names, each colouring leaves and grass top one way', async () => {
+  const { tintOf } = await import('../src/pack/tintTest.js');
+  assert.deepEqual(tintOf('textures/blocks/leaves_oak'), [0.467, 0.671, 0.184]);
+  assert.equal(tintOf('textures/blocks/stone'), null);
+  const { files } = buildPack(project([{ name: 'hut', anchor: 'centre', structure: small() }]));
+  assert.deepEqual(validatePack(files), []);
+  const d = JSON.parse(files['entity/armor_stand.entity.json'])['minecraft:client_entity'].description;
+  assert.equal(d.materials.ghost_tint_horse, 'horse_leather_armor');
+  assert.equal(d.materials.ghost_tint_leather, 'armor_leather');
+  const rc = JSON.parse(files['render_controllers/ghost_tint_test.render_controllers.json']).render_controllers;
+  const leaves = n => rc[`controller.render.ghost.${n}.leaves_oak`];
+  assert.equal(leaves('tint_none').overlay_color, undefined);
+  assert.deepEqual(leaves('tint_overlay').overlay_color, { r: '0.467', g: '0.671', b: '0.184', a: '0.5' });
+  assert.deepEqual(leaves('tint_horse').color, { r: '0.467', g: '0.671', b: '0.184', a: '1.0' });
+  assert.deepEqual(leaves('tint_horse').materials, [{ '*': 'Material.ghost_tint_horse' }]);
+  assert.deepEqual(leaves('tint_leather').materials, [{ '*': 'Material.ghost_tint_leather' }]);
+  const entry = d.render_controllers.find(r => typeof r === 'object' && r['controller.render.ghost.tint_horse.grass_top']);
+  assert.equal(entry['controller.render.ghost.tint_horse.grass_top'], "query.is_name_any('tint_horse')");
+  // the test names can't be used for buildings
+  assert.ok(nameProblem('tint_overlay'));
+});

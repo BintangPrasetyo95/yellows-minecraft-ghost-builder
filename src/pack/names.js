@@ -3,7 +3,7 @@
 
 export const NAME_RE = /^[a-z0-9_]{1,32}$/;
 /** Name suffixes with a meaning; a building can't be called this. */
-const RESERVED = new Set(['list']);
+const RESERVED = new Set(['list', 'tint_none', 'tint_overlay', 'tint_horse', 'tint_leather']); // tint_*: in-game test S9
 
 /**
  * Problem with a building name, or null if it's fine.

@@ -7,6 +7,7 @@ import vanillaGeometry from '../data/vanillaArmorStandGeometry.js';
 import { renderController } from './renderControllers.js';
 import { armorStandEntity, CORE_MATERIAL, SHELL_MATERIAL } from './armorStandEntity.js';
 import { manifest } from './manifest.js';
+import { tintTest, TINT_TEST_MATERIALS } from './tintTest.js';
 import { serializeProject, PROJECT_PATH } from './project.js';
 import { nameProblem, textureSlug, isNameAny, allNames, POSE } from './names.js';
 import { materials, materialsText, itemBlocks, itemLabel } from '../blocks/items.js';
@@ -263,6 +264,13 @@ export function buildPack(project) {
 
   files['manifest.json'] = JSON.stringify(manifest(project.pack, names), null, 2);
   files['pack_icon.png'] = buildPackIcon();
+  // In-game test S9: ways to colour grey (biome-tinted) leaves; names tint_none/overlay/horse/leather.
+  const tt = tintTest();
+  Object.assign(files, tt.files);
+  Object.assign(textures, tt.textures);
+  Object.assign(geometry, tt.geometry);
+  controllers.push(...tt.controllers);
+
   /** @type {Record<string, string>} */
   const animations = {};
   if (iconBoneNames.size) {
@@ -272,7 +280,7 @@ export function buildPack(project) {
     }, null, 1);
     animations.ghost_flat_icons = ICON_ANIMATION;
   }
-  files['entity/armor_stand.entity.json'] = JSON.stringify(armorStandEntity({ textures, geometry, controllers, animations }), null, 1);
+  files['entity/armor_stand.entity.json'] = JSON.stringify(armorStandEntity({ textures, geometry, controllers, animations, materials: TINT_TEST_MATERIALS }), null, 1);
   files[PROJECT_PATH] = serializeProject(project);
   return { files, models, warnings };
 }

@@ -244,7 +244,8 @@ test('pack: chest panels above the stand head, by name and pose; icons cost no c
   const stand = JSON.parse(files['models/entity/ghost/armor_stand_ghost.geo.json'])['minecraft:geometry'][0].description;
   assert.ok((stand.visible_bounds_height / 2 + stand.visible_bounds_offset[1]) * 16 >= top, 'stand bounds reach the panel top');
   // icons ride in the core geometries: no extra controllers
-  assert.equal(d.render_controllers.length, 1 + model.cores.length + 2); // vanilla + cores + shell + list
+  const own = d.render_controllers.filter(r => typeof r === 'string' || !Object.keys(r)[0].includes('.tint_'));
+  assert.equal(own.length, 1 + model.cores.length + 2); // vanilla + cores + shell + list (tint test S9 aside)
   const withIcons = Object.entries(rcs).filter(([, c]) => c.part_visibility?.some(v => Object.keys(v)[0].startsWith('icons_')));
   assert.ok(withIcons.length > 0);
   for (const [name, c] of withIcons) {
