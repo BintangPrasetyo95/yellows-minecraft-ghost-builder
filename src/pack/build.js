@@ -9,9 +9,9 @@ import { armorStandEntity, CORE_MATERIAL, SHELL_MATERIAL } from './armorStandEnt
 import { manifest } from './manifest.js';
 import { serializeProject, PROJECT_PATH } from './project.js';
 import { nameProblem, textureSlug, isNameAny, allNames, POSE } from './names.js';
-import { materials, materialsText, itemBlocks } from '../blocks/items.js';
+import { materials, materialsText, itemBlocks, itemLabel } from '../blocks/items.js';
 import { blockTextures } from '../blocks/textures.js';
-import { chestStacks, chestCount, chestTitle, renderPanelTexture, panelCubes, iconBoxes, ICON_FACES_3D, ICON_FLATTEN } from './materialsPanel.js';
+import { chestStacks, chestCount, chestTitle, nameRow, renderPanelTexture, panelCubes, iconBoxes, ICON_FACES_3D, ICON_FLATTEN } from './materialsPanel.js';
 /** @typedef {import('../types.js').Project} Project */
 /** @typedef {import('../types.js').PackFiles} PackFiles */
 /** @typedef {import('../types.js').GhostModel} GhostModel */
@@ -27,6 +27,8 @@ const ICON_FACES = /** @type {const} */ (['south', 'north', 'east', 'west', 'up'
 
 /** Pose steps that build the ghost up under the plain name: poses 2–12. */
 export const POSE_STEPS = 11;
+/** Pose of a "<building>:list" stand that shows the names list instead of the chests. */
+export const NAMES_POSE = 3;
 
 /**
  * Pose steps for a building with `layerCount` layers: step s (pose s+1) shows layers 1..top, the
@@ -121,7 +123,8 @@ export function buildPack(project) {
 
     // Materials panels (double-chest style) just above the stand's head; the same height for every
     // build, so huge builds don't push them out of reach. Shown:
-    //   "<b>:list" pose 0 → whole build, chests side by side; any other pose → stacked vertically
+    //   "<b>:list" pose 0 → whole build, chests side by side; pose 3 → names list ("GREEN CANDLE X1708"
+    //   with icon); any other pose → chests stacked vertically
     //   "<b>" pose 1 → whole ghost + whole-build chests; poses 2–12 → ghost built up step by step,
     //   with the chests for the layers that step adds.
     // Icons ride in the core geometries (extra bones), so they cost no extra controllers.
@@ -145,11 +148,17 @@ export function buildPack(project) {
     const titles = [];
     const titleIndex = (/** @type {string} */ t) => { let i = titles.indexOf(t); if (i < 0) { i = titles.push(t) - 1; } return i; };
     const titlesFor = (/** @type {number} */ n, /** @type {string} */ extra) => Array.from({ length: n }, (_, k) => titleIndex(chestTitle(b.name, extra, k, n)));
-    const whole = chestStacks(materials(b.structure).rows);
+    const wholeRows = materials(b.structure).rows;
+    const whole = chestStacks(wholeRows);
+    const total = wholeRows.reduce((n, r) => n + r.count, 0);
     /** @type {{ bone: string, cond: string, spec: import('./materialsPanel.js').PanelSpec }[]} */
     const panels = [
       { bone: 'full', cond: `(${isNameAny([listName])} && ${POSE} == 0) || (${isNameAny([b.name])} && ${POSE} == 1)`, spec: { stacks: whole, mode: 'side', titles: titlesFor(chestCount(whole.length), '') } },
-      { bone: 'full_v', cond: `${isNameAny([listName])} && ${POSE} != 0`, spec: { stacks: whole, mode: 'stacked', titles: titlesFor(chestCount(whole.length), '') } },
+      { bone: 'full_v', cond: `${isNameAny([listName])} && ${POSE} != 0 && ${POSE} != ${NAMES_POSE}`, spec: { stacks: whole, mode: 'stacked', titles: titlesFor(chestCount(whole.length), '') } },
+      { bone: 'names', cond: `${isNameAny([listName])} && ${POSE} == ${NAMES_POSE}`, spec: {
+        mode: 'names', heading: titleIndex(chestTitle(b.name, `${total} ITEMS`, 0, 1)),
+        rows: wholeRows.map(r => ({ item: r.item, text: titleIndex(nameRow(itemLabel(r.item), r.count)) })),
+      } },
       ...steps.map((st, j) => {
         const stacks = chestStacks(materials(b.structure, st.from - 1, st.to - 1).rows);
         const pct = `${Math.round((st.to / model.layerCount) * 100)}%`;

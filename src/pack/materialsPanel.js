@@ -240,11 +240,26 @@ function faceUV([x0, y0, z0, x1, y1, z1, fixed], face) {
 const r4 = v => Math.round(v * 1e4) / 1e4;
 
 /**
- * @typedef {object} PanelSpec
- * @property {{ item: string, count: number }[]} stacks
- * @property {'side' | 'stacked'} mode
- * @property {number[]} titles     title index (into the texture's titles) per chest
+ * A chest panel (stacks in slots, chests side by side or stacked) or a names list (one row per item:
+ * icon, then "NAME X1708"). Title and row texts are indexes into the texture's titles.
+ * @typedef {{ mode: 'side' | 'stacked', stacks: { item: string, count: number }[], titles: number[] }
+ *   | { mode: 'names', heading: number, rows: { item: string, text: number }[] }} PanelSpec
  */
+
+// Names list layout (pixels): rows of 18 px, icon then text, up to NAMES_PER_COLUMN rows per column.
+const NAMES_PER_COLUMN = 16;
+const ROW_H = 18, LIST_PAD = 7, LIST_TOP = 18, TEXT_DX = 20;
+const LIST_COL_W = TEXT_DX + CHEST_W, LIST_COL_GAP = 6;
+/** Characters a names-list row can hold (its text cell is the full texture width). */
+export const ROW_CHARS = Math.floor((CHEST_W + 1) / CHAR_W);
+
+/** "GREEN CANDLE X1708", shortened to fit a row. @param {string} label @param {number} count */
+export function nameRow(label, count) {
+  const tail = ` X${count}`;
+  let l = label.toUpperCase();
+  if (l.length + tail.length > ROW_CHARS) l = `${l.slice(0, ROW_CHARS - tail.length - 1)}.`;
+  return l + tail;
+}
 
 /**
  * How an item's icon is drawn: a flat picture, a 3D shape (texture per shown face), or a colour square.
@@ -260,9 +275,21 @@ const r4 = v => Math.round(v * 1e4) / 1e4;
  * @param {(item: string) => Icon | null} iconOf
  */
 export function panelCubes(spec, y0, titleCount, iconOf) {
-  const chests = chestCount(spec.stacks.length);
-  const arr = arrangeChests(chests, spec.mode);
-  const W = arr.width * SCALE, H = arr.height * SCALE;
+  // Panel size in pixels.
+  let pw, ph;
+  /** @type {ReturnType<typeof arrangeChests> | null} */
+  let arr = null;
+  let columns = 1;
+  if (spec.mode === 'names') {
+    columns = Math.max(1, Math.ceil(spec.rows.length / NAMES_PER_COLUMN));
+    const rows = Math.min(NAMES_PER_COLUMN, Math.max(1, spec.rows.length));
+    pw = 2 * LIST_PAD + columns * LIST_COL_W + (columns - 1) * LIST_COL_GAP;
+    ph = LIST_TOP + rows * ROW_H + LIST_PAD;
+  } else {
+    arr = arrangeChests(chestCount(spec.stacks.length), spec.mode);
+    pw = arr.width; ph = arr.height;
+  }
+  const W = pw * SCALE, H = ph * SCALE;
   /** @type {object[]} */
   const panel = [];
   /** @type {Map<string, object[]>} */
@@ -279,16 +306,10 @@ export function panelCubes(spec, y0, titleCount, iconOf) {
       { origin: [r4(W / 2 - (x + w) * SCALE), oy, z], size, uv: { south: { uv: [u + uw, v], uv_size: [-uw, uh] } } },
     );
   };
-  for (let k = 0; k < chests; k++) {
-    const c = arr.at(k);
-    quad([c.x, c.y, CHEST_W, CHEST_H], FRAME_Z, [0, 0, CHEST_W, CHEST_H], panel);
-    quad([c.x + 8, c.y + 6, TITLE_W, TITLE_H], TEXT_Z, [0, TITLE_Y + spec.titles[k] * TITLE_H, TITLE_W, TITLE_H], panel);
-  }
-  spec.stacks.forEach((st, i) => {
-    const c = arr.at(Math.floor(i / PER_CHEST)), s = slotIcon(i % PER_CHEST);
-    const x = c.x + s.x, y = c.y + s.y;
-    if (st.count > 1) quad([x + 16 - (NUM_W - 1), y + 16 - 7, NUM_W, NUM_H], COUNT_Z, [...numberUV(st.count), NUM_W, NUM_H], panel);
-    const icon = iconOf(st.item);
+  const textCell = (/** @type {number} */ i, /** @type {number} */ w) => /** @type {Rect} */ ([0, TITLE_Y + i * TITLE_H, w, TITLE_H]);
+  /** Icon for an item with its 16×16 area's top-left at pixel (x, y). @param {string} item @param {number} x @param {number} y */
+  const drawIcon = (item, x, y) => {
+    const icon = iconOf(item);
     if (!icon) return;
     if ('colour' in icon) { quad([x + 2, y + 2, 12, 12], ICON_Z, [...colourUV(icon.colour, titleCount), COLOUR_SIZE, COLOUR_SIZE], panel); return; }
     if ('texture' in icon) { quad([x, y, 16, 16], ICON_Z, [0, 0, 16, 16], iconList(icon.texture)); return; }
@@ -308,7 +329,32 @@ export function panelCubes(spec, y0, titleCount, iconOf) {
         }
       }
     }
-  });
+  };
+
+  if (spec.mode === 'names') {
+    // Background: the plain grey of the chest frame's title strip, stretched, with a black outline.
+    quad([0, 0, pw, ph], FRAME_Z, [8, 4, 4, 4], panel);
+    for (const r of /** @type {Rect[]} */ ([[0, 0, pw, 1], [0, ph - 1, pw, 1], [0, 0, 1, ph], [pw - 1, 0, 1, ph]])) quad(r, ICON_Z, [10, 0, 4, 1], panel);
+    quad([LIST_PAD + 1, 6, TITLE_W, TITLE_H], TEXT_Z, textCell(spec.heading, TITLE_W), panel);
+    spec.rows.forEach((row, i) => {
+      const x = LIST_PAD + Math.floor(i / NAMES_PER_COLUMN) * (LIST_COL_W + LIST_COL_GAP);
+      const y = LIST_TOP + (i % NAMES_PER_COLUMN) * ROW_H;
+      drawIcon(row.item, x, y + 1);
+      quad([x + TEXT_DX, y + 5, CHEST_W, TITLE_H], TEXT_Z, textCell(row.text, CHEST_W), panel);
+    });
+  } else if (arr) {
+    for (let k = 0; k < chestCount(spec.stacks.length); k++) {
+      const c = arr.at(k);
+      quad([c.x, c.y, CHEST_W, CHEST_H], FRAME_Z, [0, 0, CHEST_W, CHEST_H], panel);
+      quad([c.x + 8, c.y + 6, TITLE_W, TITLE_H], TEXT_Z, textCell(spec.titles[k], TITLE_W), panel);
+    }
+    spec.stacks.forEach((st, i) => {
+      const c = arr.at(Math.floor(i / PER_CHEST)), s = slotIcon(i % PER_CHEST);
+      const x = c.x + s.x, y = c.y + s.y;
+      if (st.count > 1) quad([x + 16 - (NUM_W - 1), y + 16 - 7, NUM_W, NUM_H], COUNT_Z, [...numberUV(st.count), NUM_W, NUM_H], panel);
+      drawIcon(st.item, x, y);
+    });
+  }
   /** @type {{ min: [number, number, number], max: [number, number, number] }} */
   const bounds = { min: [-W / 2, y0, -1], max: [W / 2, y0 + H, 1] };
   return { panel, icons, bounds };

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { blockItem, stackText, stackSize, materials, materialsText, itemLabel, itemBlocks } from '../src/blocks/items.js';
-import { chestStacks, chestCount, arrangeChests, renderPanelTexture, panelCubes, chestTitle, slotIcon, iconBoxes, ICON_ROT_FRONT, ICON_ROT_BACK, ICON_FLATTEN, FONT, PER_CHEST, SCALE, CHEST_W, CHEST_H } from '../src/pack/materialsPanel.js';
+import { chestStacks, chestCount, arrangeChests, renderPanelTexture, panelCubes, chestTitle, nameRow, ROW_CHARS, slotIcon, iconBoxes, ICON_ROT_FRONT, ICON_ROT_BACK, ICON_FLATTEN, FONT, PER_CHEST, SCALE, CHEST_W, CHEST_H } from '../src/pack/materialsPanel.js';
 import { buildGhost } from '../src/mesh/build.js';
 import { buildPack, PANEL_Y, poseSteps, POSE_STEPS, ICON_ANIMATION } from '../src/pack/build.js';
 import { validatePack } from '../src/pack/validate.js';
@@ -172,6 +172,26 @@ test('panel cubes: above y0, icons on their slot, front and mirrored back, count
   assert.equal(flat.icons.get('textures/blocks/torch_on').length, 2);
 });
 
+test('names list: one row per item with icon and "NAME X1708", columns of 16', () => {
+  assert.equal(nameRow('Green Candle', 1708), 'GREEN CANDLE X1708');
+  const long = nameRow('Waxed Weathered Cut Copper Stairs', 12345);
+  assert.ok(long.length <= ROW_CHARS && long.endsWith(' X12345'), long);
+  const rows = Array.from({ length: 20 }, (_, i) => ({ item: i % 2 ? 'stone' : 'torch', text: i + 1 }));
+  const c = panelCubes({ mode: 'names', heading: 0, rows }, 100, 21,
+    item => (item === 'stone' ? { boxes: [[0, 0, 0, 16, 16, 16]], faces: Object.fromEntries(['up', 'down', 'north', 'south', 'east', 'west'].map(f => [f, 'textures/blocks/stone'])) } : { texture: 'textures/blocks/torch_on' }));
+  const front = c.panel.filter(q => q.uv.north);
+  const texts = front.filter(q => q.origin[2] === -0.8); // heading + row texts (text layer)
+  assert.equal(texts.length, 21);
+  assert.equal(c.icons.get('textures/blocks/torch_on').length, 10 * 2, 'flat icon per torch row, front + back');
+  assert.equal(c.icons.get('textures/blocks/stone').length, 10 * 6 * 2, '3D stone: 6 faces (all stone) × front/back');
+  // 20 rows → 2 columns: wider than one column, 16 rows tall
+  assert.ok(c.bounds.max[0] - c.bounds.min[0] > 2 * CHEST_W * SCALE);
+  assert.ok(Math.abs((c.bounds.max[1] - 100) - (18 + 16 * 18 + 7) * SCALE) < 1e-6);
+  // every text quad points at its own row in the texture (row text index i → v = TITLE_Y + i·8)
+  const vs = new Set(texts.map(q => q.uv.north.uv[1]));
+  assert.equal(vs.size, 21);
+});
+
 test('pose steps: 11 equal cumulative steps to 100%, merged when there are fewer layers', () => {
   const big = poseSteps(33);
   assert.equal(big.steps.length, POSE_STEPS);
@@ -211,13 +231,14 @@ test('pack: chest panels above the stand head, by name and pose; icons cost no c
   const P = 'variable.armor_stand.pose_index';
   const vis = Object.assign({}, ...rcs['controller.render.ghost.tree.list'].part_visibility);
   assert.equal(vis.list_full, `(query.is_name_any('tree:list') && ${P} == 0) || (query.is_name_any('tree') && ${P} == 1)`);
-  assert.equal(vis.list_full_v, `query.is_name_any('tree:list') && ${P} != 0`);
+  assert.equal(vis.list_full_v, `query.is_name_any('tree:list') && ${P} != 0 && ${P} != 3`);
+  assert.equal(vis.list_names, `query.is_name_any('tree:list') && ${P} == 3`);
   assert.equal(vis.list_step_1, `query.is_name_any('tree') && ${P} == 2`);
   assert.equal(vis.list_step_11, `query.is_name_any('tree') && ${P} == 12`);
   // panel bottom just above the stand's head, whatever the build's height
   const model = buildGhost(tree);
   const geo = JSON.parse(files['models/entity/ghost/tree/list.geo.json'])['minecraft:geometry'][0];
-  assert.equal(geo.bones.length, 2 + POSE_STEPS);
+  assert.equal(geo.bones.length, 3 + POSE_STEPS);
   for (const bone of geo.bones) assert.equal(Math.min(...bone.cubes.map(c => c.origin[1])), PANEL_Y, bone.name);
   const top = Math.max(...geo.bones.flatMap(bn => bn.cubes.map(c => c.origin[1] + c.size[1])));
   const stand = JSON.parse(files['models/entity/ghost/armor_stand_ghost.geo.json'])['minecraft:geometry'][0].description;
