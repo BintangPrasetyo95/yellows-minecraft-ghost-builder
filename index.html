@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ghost Builder</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three@0.187.0/build/three.module.js",
+      "three/addons/": "./vendor/three@0.187.0/examples/jsm/",
+      "jszip": "./vendor/jszip@3.10.2/jszip.esm.js"
+    }
+  }
+  </script>
+  <script type="module" src="src/main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Ghost Builder</h1>
+    <p class="sub">Turn Bedrock <code>.mcstructure</code> files into a ghost-build resource pack.</p>
+  </header>
+  <main>
+    <p id="status" class="status">Loading…</p>
+    <label class="drop" id="drop">
+      <input type="file" id="files" accept=".mcstructure" multiple hidden>
+      <span>Drop <code>.mcstructure</code> files here or tap to choose</span>
+    </label>
+    <div id="cards"></div>
+  </main>
+  <script>
+    // If the module never starts (files missing / very old browser), say so instead of showing a blank page.
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        if (!window.__ghostReady) {
+          var s = document.getElementById('status');
+          s.textContent = 'The app could not start. Reload the page; if it keeps happening, try an up-to-date browser.';
+          s.className = 'status error';
+        }
+      }, 8000);
+    });
+  </script>
+</body>
+</html>

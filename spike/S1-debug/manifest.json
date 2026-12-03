@@ -1,0 +1,17 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Ghost Builder Spike S1 DEBUG",
+    "description": "S1: armor stand override + name check, DEBUG: always visible",
+    "uuid": "f936b513-e47c-43d8-89e2-8542246cb378",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 20, 0]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "5abd9490-d406-416f-9883-1640de8789b3",
+      "version": [1, 0, 0]
+    }
+  ]
+}

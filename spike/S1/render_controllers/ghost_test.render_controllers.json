@@ -1,0 +1,15 @@
+{
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.ghost.test": {
+      "geometry": "Geometry.ghost_test",
+      "materials": [{ "*": "Material.ghost" }],
+      "textures": ["Texture.ghost_planks_oak"]
+    },
+    "controller.render.ghost.test2": {
+      "geometry": "Geometry.ghost_test2",
+      "materials": [{ "*": "Material.ghost" }],
+      "textures": ["Texture.ghost_stone"]
+    }
+  }
+}

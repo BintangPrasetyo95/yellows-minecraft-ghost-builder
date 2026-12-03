@@ -1,0 +1,10 @@
+{
+  "name": "ghost-builder",
+  "private": true,
+  "type": "module",
+  "description": "Static web app: Minecraft Bedrock .mcstructure -> ghost-build resource pack (.mcpack)",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "block-map": "node scripts/build-block-map.mjs"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "note": "User fixture (bloxelizer tree). Positions picked from the parser output after checking that logs form continuous branches across layers (confirms Z-fastest order).",
+  "size": [
+    52,
+    37,
+    35
+  ],
+  "blockCount": 6494,
+  "positions": [
+    {
+      "x": 29,
+      "y": 0,
+      "z": 7,
+      "name": "minecraft:oak_wood"
+    },
+    {
+      "x": 31,
+      "y": 12,
+      "z": 0,
+      "name": "minecraft:air"
+    },
+    {
+      "x": 15,
+      "y": 29,
+      "z": 20,
+      "name": "minecraft:oak_wood"
+    },
+    {
+      "x": 31,
+      "y": 26,
+      "z": 22,
+      "name": "minecraft:oak_wood"
+    },
+    {
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "name": "minecraft:air"
+    },
+    {
+      "x": 51,
+      "y": 36,
+      "z": 34,
+      "name": "minecraft:air"
+    },
+    {
+      "x": 25,
+      "y": 0,
+      "z": 3,
+      "name": "minecraft:spruce_trapdoor"
+    },
+    {
+      "x": 2,
+      "y": 20,
+      "z": 6,
+      "name": "minecraft:green_candle"
+    },
+    {
+      "x": 14,
+      "y": 35,
+      "z": 21,
+      "name": "minecraft:azalea_leaves"
+    }
+  ]
+}
