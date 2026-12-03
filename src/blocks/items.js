@@ -53,6 +53,7 @@ export function blockItem(e) {
   if (wall) n = `${wall[1]}_${wall[2]}`;
   if (/_standing_sign$/.test(n)) n = n.replace('_standing_sign', '_sign');
   if (/double_slab$/.test(n)) return { item: n.replace(/double_slab$/, 'slab'), count: 2 };
+  if (/double_cut_copper_slab$/.test(n)) return { item: n.replace(/double_cut_copper_slab$/, 'cut_copper_slab'), count: 2 };
   if (/candle$/.test(n) && typeof s.candles === 'number') return { item: n, count: s.candles + 1 };
   if (n === 'sea_pickle' && typeof s.cluster_count === 'number') return { item: n, count: s.cluster_count + 1 };
   if (n === 'snow_layer' && typeof s.height === 'number') return { item: 'snow_layer', count: s.height + 1 };

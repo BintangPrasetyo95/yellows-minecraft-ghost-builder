@@ -11,8 +11,11 @@ import { isNameAny } from './names.js';
  * @param {string} p.materialKey   key in the entity's description.materials
  * @param {string[]} p.bones       bone names in the geometry (layer_<n>)
  * @param {boolean} [p.ignoreLighting]
+ * @param {number} [p.layerCount]  caps showBelow at the top layer
+ * @param {boolean} [p.showBelow]  also show layer n-1 when the stand is named "<building>:<n>"
+ *   (used for shells, so the layer below shows faintly, without its cores)
  */
-export function renderController({ building, geometryKey, textureKey, materialKey, bones, ignoreLighting }) {
+export function renderController({ building, geometryKey, textureKey, materialKey, bones, ignoreLighting, showBelow, layerCount }) {
   return {
     geometry: `Geometry.${geometryKey}`,
     materials: [{ '*': `Material.${materialKey}` }],
@@ -20,7 +23,12 @@ export function renderController({ building, geometryKey, textureKey, materialKe
     ...(ignoreLighting ? { ignore_lighting: true } : {}),
     part_visibility: [
       { '*': false },
-      ...bones.map(b => ({ [b]: isNameAny([building, `${building}:${b.slice('layer_'.length)}`]) })),
+      ...bones.map(b => {
+        const n = Number(b.slice('layer_'.length));
+        const names = [building, `${building}:${n}`];
+        if (showBelow && (layerCount === undefined || n < layerCount)) names.push(`${building}:${n + 1}`);
+        return { [b]: isNameAny(names) };
+      }),
     ],
   };
 }

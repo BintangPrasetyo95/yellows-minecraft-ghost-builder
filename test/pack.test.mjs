@@ -58,9 +58,11 @@ test('layer bones and part_visibility', () => {
   assert.equal(rc.ignore_lighting, true);
   assert.deepEqual(rc.part_visibility, [
     { '*': false },
-    { layer_1: "query.is_name_any('hut', 'hut:1')" },
+    { layer_1: "query.is_name_any('hut', 'hut:1', 'hut:2')" }, // shell also shows under layer 2
     { layer_2: "query.is_name_any('hut', 'hut:2')" },
   ]);
+  const core = JSON.parse(files['render_controllers/ghost_hut.render_controllers.json']).render_controllers['controller.render.ghost.hut.planks_oak'];
+  assert.deepEqual(core.part_visibility[1], { layer_1: "query.is_name_any('hut', 'hut:1')" }, 'cores: current layer only');
   // core geometry only has the layers where that texture appears
   const top = JSON.parse(files['models/entity/ghost/hut/log_oak_top.geo.json']);
   assert.deepEqual(top['minecraft:geometry'][0].bones.map(b => b.name), ['layer_2']); // log sits at (0,1,0)

@@ -68,3 +68,37 @@ test('every texture path in the map has a colour', () => {
     for (const p of typeof v === 'string' ? [v] : Object.values(v)) assert.ok(blockMap.colours[p], p);
   }
 });
+
+test('facing blocks: front texture goes to the side they face', () => {
+  const T = p => `textures/blocks/${p}`;
+  const f1 = b('furnace', { 'minecraft:cardinal_direction': 'east' }).faces;
+  assert.equal(f1.east, T('furnace_front_off'));
+  assert.equal(f1.south, T('furnace_side'));
+  assert.equal(f1.up, T('furnace_top'));
+  const f2 = b('furnace', { facing_direction: 4 }).faces; // legacy int: west
+  assert.equal(f2.west, T('furnace_front_off'));
+  const lit = b('lit_furnace', { 'minecraft:cardinal_direction': 'north' }).faces;
+  assert.equal(lit.north, T('furnace_front_on'));
+  assert.equal(lit.east, T('furnace_side'));
+  const pk = b('carved_pumpkin', { direction: 2 }).faces; // legacy: 2 = north
+  assert.equal(pk.north, T('pumpkin_face_off'));
+  assert.equal(pk.south, T('pumpkin_side'));
+  const disp = b('dispenser', { facing_direction: 1 }).faces; // up
+  assert.equal(disp.up, T('dispenser_front_vertical'));
+  assert.equal(disp.down, T('furnace_top'));
+  assert.equal(disp.north, T('furnace_side'));
+  const obs = b('observer', { 'minecraft:facing_direction': 'west' }).faces;
+  assert.equal(obs.west, T('observer_front'));
+  assert.equal(obs.east, T('observer_back'));
+  const barrel = b('barrel', { facing_direction: 1, open_bit: 0 }).faces;
+  assert.equal(barrel.up, T('barrel_top'));
+  assert.equal(barrel.down, T('barrel_bottom'));
+  assert.equal(barrel.north, T('barrel_side'));
+  // furnaces can't face up: ignored
+  assert.equal(b('furnace', { facing_direction: 1 }).faces.south, T('furnace_front_off'));
+});
+
+test('plain pumpkin has no face', () => {
+  const f = b('pumpkin').faces;
+  assert.ok(Object.values(f).every(p => !p.includes('face')), JSON.stringify(f));
+});

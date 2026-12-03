@@ -19,7 +19,7 @@
 <body>
   <header>
     <h1>Ghost Builder</h1>
-    <p class="sub">Turn Bedrock <code>.mcstructure</code> files into a ghost-build resource pack.</p>
+    <p class="sub">Turn Bedrock <code>.mcstructure</code> files (or Java <code>.schem</code>, <code>.litematic</code>, <code>.nbt</code>) into a ghost-build resource pack.</p>
   </header>
   <main>
     <p id="status" class="status">Loading…</p>
@@ -38,7 +38,7 @@
     </div>
     <label class="drop" id="drop">
       <input type="file" id="files" multiple hidden>
-      <span>Drop <code>.mcstructure</code> files here or tap to choose</span>
+      <span>Drop <code>.mcstructure</code>, <code>.schem</code>, <code>.litematic</code> or <code>.nbt</code> files here or tap to choose</span>
     </label>
     <section id="preview-wrap" class="preview-wrap" hidden>
       <h2>Preview: <span id="preview-title"></span></h2>
@@ -46,6 +46,11 @@
       <div class="bar">
         <label class="field layer">Layer <input type="range" id="layer" min="0" max="1" value="0" step="1"></label>
         <span id="layer-label" class="muted"></span>
+      </div>
+      <div class="bar">
+        <label class="btn secondary small">Show real textures…<input type="file" id="tex-pack" accept=".mcpack,.zip,application/zip,application/octet-stream" hidden></label>
+        <button id="tex-off" class="btn secondary small" type="button" hidden>Back to colours</button>
+        <span id="tex-note" class="muted small">Optional: pick a Bedrock resource pack (.mcpack or .zip) to see the cores with its textures. It stays on this device and is not put into your pack.</span>
       </div>
       <p class="muted small">Seen from in front of the armor stand (gold post; the arrow points the way it faces). Drag to turn, scroll or pinch to zoom. Colours are averages of each block's texture; in game the small cores show the real textures.</p>
     </section>
@@ -59,7 +64,7 @@
       <ol>
         <li>Open the downloaded <code>.mcpack</code>; Minecraft imports it. Turn it on under the world's <b>Resource Packs</b>. Use only one Ghost Builder pack at a time.</li>
         <li>Place an armor stand where the build should go. The build turns with the stand.</li>
-        <li>Rename the stand with an anvil (or a name tag): <code>name</code> shows the whole build, <code>name:3</code> shows only layer 3 (layer 1 is the bottom).</li>
+        <li>Rename the stand with an anvil (or a name tag): <code>name</code> shows the whole build, <code>name:3</code> shows layer 3, with the shells of layer 2 under it so you can see what it sits on (layer 1 is the bottom).</li>
         <li>Place real blocks inside the ghost; a placed block hides its ghost.</li>
         <li><code>name:list</code> shows the materials list floating above the stand.</li>
         <li>To add a building later: <b>Open existing pack</b>, add the structure, download again. The new version replaces the old pack.</li>

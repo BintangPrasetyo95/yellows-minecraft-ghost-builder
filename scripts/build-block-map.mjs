@@ -8,22 +8,13 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import TINTS from '../src/data/tints.js';
 
 const TAG = 'v1.26.60.5';
 const RAW = `https://raw.githubusercontent.com/Mojang/bedrock-samples/${TAG}/resource_pack`;
 const TREE = `https://api.github.com/repos/Mojang/bedrock-samples/git/trees/${TAG}?recursive=1`;
 const CACHE = path.join(os.tmpdir(), `ghost-builder-vanilla-${TAG}`);
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'block-map.js');
-
-// Biome-tinted textures are greyscale in the files; the game colours them. Plains defaults.
-const TINTS = [
-  [/leaves_spruce/, '#619961'],
-  [/leaves_birch/, '#80a755'],
-  [/leaves_(oak|jungle|acacia|big_oak)|mangrove_leaves/, '#77ab2f'],
-  [/grass_top|tallgrass|double_plant_grass|fern|vine|short_grass/, '#91bd59'],
-  [/waterlily/, '#208030'],
-  [/water_(still|flow)_grey/, '#44aff5'],
-];
 
 async function fetchCached(url, file, binary) {
   const f = path.join(CACHE, file);
@@ -160,7 +151,7 @@ function average({ data }) {
 function tint(texPath, rgb) {
   const hit = TINTS.find(([re]) => re.test(texPath));
   if (!hit) return rgb;
-  const t = parseInt(hit[1].slice(1), 16);
+  const t = hit[1];
   return [rgb[0] * ((t >> 16) & 255) / 255, rgb[1] * ((t >> 8) & 255) / 255, rgb[2] * (t & 255) / 255];
 }
 

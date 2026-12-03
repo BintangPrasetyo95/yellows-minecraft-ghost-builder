@@ -93,7 +93,7 @@ export function buildPack(project) {
     const shellGeo = shellGeometry(shellId, model.shells, model.bounds, atlas);
     files[`models/entity/ghost/${b.name}/shell.geo.json`] = json(shellGeo);
     const shellCtrl = `controller.render.ghost.${b.name}.shell`;
-    rc[shellCtrl] = renderController({ building: b.name, geometryKey: shellKey, textureKey: shellKey, materialKey: SHELL_MATERIAL, bones: boneNames(shellGeo), ignoreLighting: true });
+    rc[shellCtrl] = renderController({ building: b.name, geometryKey: shellKey, textureKey: shellKey, materialKey: SHELL_MATERIAL, bones: boneNames(shellGeo), ignoreLighting: true, showBelow: true, layerCount: model.layerCount });
     controllers.push({ [shellCtrl]: shown });
 
     // Cores: one geometry + controller per vanilla texture.

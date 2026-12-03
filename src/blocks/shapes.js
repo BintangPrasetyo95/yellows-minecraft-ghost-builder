@@ -26,7 +26,7 @@ const isTop = e => e.states['minecraft:vertical_half'] === 'top' || e.states.top
  * @type {[RegExp, (e: PaletteEntry) => readonly Box[]][]}
  */
 const RULES = [
-  [/double_slab$/, () => FULL],
+  [/double_slab$|(^|_)double_(cut_copper_slab|stone_slab\d*|wooden_slab)$/, () => FULL],
   [/slab\d*$/, e => (isTop(e) ? [box(0, 8, 0, 16, 16, 16)] : [box(0, 0, 0, 16, 8, 16)])],
   [/stairs$/, e => {
     const up = e.states.upside_down_bit === 1;

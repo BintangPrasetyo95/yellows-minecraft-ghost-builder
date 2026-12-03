@@ -1,4 +1,4 @@
-// Test-only little-endian NBT writer for building synthetic fixtures.
+// Test-only NBT writer (little-endian by default, big-endian for Java files) for building synthetic fixtures.
 // Values are tagged explicitly: t.int(5), t.list(TAG.Int, [...]), t.compound({...}) ...
 import { TAG } from '../../src/nbt/reader.js';
 
@@ -18,25 +18,26 @@ export const t = {
 };
 
 /** Write a named root tag. */
-export function writeNbt(root, name = '') {
+export function writeNbt(root, name = '', { littleEndian = true } = {}) {
+  const le = littleEndian;
   const out = [];
   const b = n => { const a = new Uint8Array(n); out.push(a); return new DataView(a.buffer); };
-  const str = s => { const e = new TextEncoder().encode(s); b(2).setUint16(0, e.length, true); out.push(e); };
+  const str = s => { const e = new TextEncoder().encode(s); b(2).setUint16(0, e.length, le); out.push(e); };
   const payload = tag => {
     const { type, v } = tag;
     switch (type) {
       case TAG.Byte: b(1).setInt8(0, v); break;
-      case TAG.Short: b(2).setInt16(0, v, true); break;
-      case TAG.Int: b(4).setInt32(0, v, true); break;
-      case TAG.Long: b(8).setBigInt64(0, v, true); break;
-      case TAG.Float: b(4).setFloat32(0, v, true); break;
-      case TAG.Double: b(8).setFloat64(0, v, true); break;
+      case TAG.Short: b(2).setInt16(0, v, le); break;
+      case TAG.Int: b(4).setInt32(0, v, le); break;
+      case TAG.Long: b(8).setBigInt64(0, v, le); break;
+      case TAG.Float: b(4).setFloat32(0, v, le); break;
+      case TAG.Double: b(8).setFloat64(0, v, le); break;
       case TAG.String: str(v); break;
-      case TAG.ByteArray: b(4).setInt32(0, v.length, true); out.push(Uint8Array.from(v, x => x & 255)); break;
-      case TAG.IntArray: { b(4).setInt32(0, v.length, true); const d = b(4 * v.length); v.forEach((x, i) => d.setInt32(i * 4, x, true)); break; }
-      case TAG.LongArray: { b(4).setInt32(0, v.length, true); const d = b(8 * v.length); v.forEach((x, i) => d.setBigInt64(i * 8, x, true)); break; }
+      case TAG.ByteArray: b(4).setInt32(0, v.length, le); out.push(Uint8Array.from(v, x => x & 255)); break;
+      case TAG.IntArray: { b(4).setInt32(0, v.length, le); const d = b(4 * v.length); v.forEach((x, i) => d.setInt32(i * 4, x, le)); break; }
+      case TAG.LongArray: { b(4).setInt32(0, v.length, le); const d = b(8 * v.length); v.forEach((x, i) => d.setBigInt64(i * 8, x, le)); break; }
       case TAG.List: {
-        const d = b(5); d.setUint8(0, tag.elemType); d.setInt32(1, v.length, true);
+        const d = b(5); d.setUint8(0, tag.elemType); d.setInt32(1, v.length, le);
         for (const item of v) payload(typeof item === 'object' && 'type' in item ? item : { type: tag.elemType, v: item });
         break;
       }

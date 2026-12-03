@@ -8,10 +8,8 @@ test('file kinds by extension', () => {
   assert.equal(fileKind('GhostBuilder.mcpack').kind, 'pack');
   assert.equal(fileKind('GhostBuilder (1).zip').kind, 'pack');
   assert.equal(fileKind('download').kind, 'structure', 'no extension: try parsing');
-  for (const f of ['a.schem', 'a.litematic', 'a.nbt', 'a.schematic']) {
-    const k = fileKind(f);
-    assert.equal(k.kind, 'unsupported');
-    assert.match(k.message, /Java Edition/);
-  }
+  for (const f of ['a.schem', 'a.litematic', 'a.nbt']) assert.equal(fileKind(f).kind, 'structure', f);
+  assert.equal(fileKind('a.schematic').kind, 'unsupported');
+  assert.match(fileKind('a.schematic').message, /before Minecraft 1\.13/);
   assert.match(fileKind('world.mcworld').message, /Structure Block/);
 });

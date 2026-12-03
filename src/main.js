@@ -1,10 +1,11 @@
 // @ts-check
 // UI wiring (DOM only here). Pure work lives in structure/, mesh/ and pack/.
-import { parseStructure, countBlocks } from './structure/parse.js';
+import { countBlocks } from './structure/parse.js';
+import { loadStructure } from './structure/java.js';
 import { buildGhost } from './mesh/build.js';
 import { buildPack, bumpVersion } from './pack/build.js';
 import { validatePack } from './pack/validate.js';
-import { zipPack, readPackProject } from './pack/zip.js';
+import { zipPack, readPackProject, openTexturePack } from './pack/zip.js';
 import { newProject, serializeProject, parseProject } from './pack/project.js';
 import { loadSavedProject, saveProject, clearSavedProject, loadLegacyPackInfo } from './storage.js';
 import { fileKind } from './structure/fileKind.js';
@@ -40,7 +41,7 @@ const newPackBtn = $('new-pack');
 
 /** Building shown in the 3D preview. @type {Building | null} */
 let selected = null;
-/** @type {{ show: Function, setLayer: Function } | null} */
+/** @type {{ show: Function, setLayer: Function, setTextures: Function } | null} */
 let preview = null;
 let previewFailed = false;
 /** @type {object | null} */
@@ -122,6 +123,7 @@ async function updatePreview() {
     try {
       const { createPreview } = await import('./preview/scene.js');
       preview = createPreview(previewBox);
+      if (textureReader) preview.setTextures(textureReader);
     } catch (e) {
       previewFailed = true;
       previewBox.replaceChildren(h('p', { class: 'muted', textContent: `3D preview unavailable on this device (${e instanceof Error ? e.message : e}). Everything else still works.` }));
@@ -137,7 +139,7 @@ function updateLayerLabel() {
   if (!selected) return;
   const n = Number(layerRange.value);
   const name = selected.name || 'name';
-  layerLabel.textContent = n === 0 ? `All layers: stand name "${name}"` : `Layer ${n} of ${layerRange.max}: stand name "${name}:${n}"`;
+  layerLabel.textContent = n === 0 ? `All layers: stand name "${name}"` : `Layer ${n} of ${layerRange.max}: stand name "${name}:${n}"${n > 1 ? ` (layer ${n - 1} shown faintly)` : ''}`;
 }
 
 /** Per-building stats, cached by structure. @type {WeakMap<object, ReturnType<typeof buildGhost>>} */
@@ -213,7 +215,7 @@ function card(b) {
           const f = input.files?.[0];
           if (!f) return;
           try {
-            b.structure = parseStructure(await f.arrayBuffer());
+            b.structure = await loadStructure(await f.arrayBuffer(), f.name);
             if (b === selected) shownModel = null;
             render();
             setStatus(`Replaced the structure of "${b.name}" with ${f.name}.`);
@@ -235,7 +237,7 @@ function card(b) {
 }
 
 function usageText(/** @type {string} */ name, /** @type {number} */ layers) {
-  return name ? `Rename the stand "${name}" for the whole build, "${name}:1" … "${name}:${layers}" for one layer, or "${name}:list" for the materials list.` : '';
+  return name ? `Rename the stand "${name}" for the whole build, "${name}:1" … "${name}:${layers}" for one layer (with the shells of the layer below), or "${name}:list" for the materials list.` : '';
 }
 
 function updateDownload() {
@@ -272,7 +274,7 @@ async function addFiles(list) {
     if (k.kind === 'pack') { await openExisting(f); continue; }
     if (f.size === 0) { errors.push(`${f.name}: the file is empty.`); continue; }
     try {
-      const structure = parseStructure(await f.arrayBuffer());
+      const structure = await loadStructure(await f.arrayBuffer(), f.name);
       project.buildings.push({ name: uniqueName(f.name), anchor: 'centre', structure });
     } catch (e) {
       errors.push(`${f.name}: ${e instanceof Error ? e.message : e}`);
@@ -322,6 +324,35 @@ async function openExisting(/** @type {File} */ file) {
 
 packName.addEventListener('input', () => { project.pack.name = packName.value; });
 shellSize.addEventListener('change', () => { project.settings = { ...project.settings, shellInset: Number(shellSize.value) }; render(); });
+// Textured preview from the user's own resource pack (kept in memory only).
+const texInput = /** @type {HTMLInputElement} */ ($('tex-pack'));
+const texOff = /** @type {HTMLButtonElement} */ ($('tex-off'));
+const texNote = $('tex-note');
+const texNoteDefault = texNote.textContent;
+/** @type {((path: string) => Promise<any>) | null} */
+let textureReader = null;
+texInput.addEventListener('change', async () => {
+  const f = texInput.files?.[0];
+  texInput.value = '';
+  if (!f) return;
+  texNote.textContent = `Reading ${f.name}…`;
+  try {
+    const pack = await openTexturePack(f);
+    textureReader = pack.read;
+    preview?.setTextures(textureReader);
+    texNote.textContent = `Textures from "${pack.name}". Blocks it has no texture for keep their colour.`;
+    texOff.hidden = false;
+  } catch (e) {
+    texNote.textContent = e instanceof Error ? e.message : String(e);
+  }
+});
+texOff.addEventListener('click', () => {
+  textureReader = null;
+  preview?.setTextures(null);
+  texOff.hidden = true;
+  texNote.textContent = texNoteDefault;
+});
+
 layerRange.addEventListener('input', () => { updateLayerLabel(); preview?.setLayer(Number(layerRange.value)); });
 downloadBtn.addEventListener('click', download);
 openPack.addEventListener('change', () => { if (openPack.files?.[0]) openExisting(openPack.files[0]); openPack.value = ''; });
@@ -349,10 +380,10 @@ newPackBtn.addEventListener('click', async () => {
     try {
       project = parseProject(saved);
       render();
-      setStatus(project.buildings.length ? `Welcome back: restored "${project.pack.name}" with ${project.buildings.length} building(s).` : 'Ready. Add .mcstructure files to start.');
+      setStatus(project.buildings.length ? `Welcome back: restored "${project.pack.name}" with ${project.buildings.length} building(s).` : 'Ready. Add .mcstructure (Bedrock) or .schem / .litematic / .nbt (Java) files to start.');
       return;
     } catch { /* damaged save: start fresh */ }
   }
   render();
-  setStatus('Ready. Add .mcstructure files to start.');
+  setStatus('Ready. Add .mcstructure (Bedrock) or .schem / .litematic / .nbt (Java) files to start.');
 })();

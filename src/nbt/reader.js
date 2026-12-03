@@ -1,5 +1,5 @@
 // @ts-check
-// Little-endian NBT reader (Bedrock). No dependencies.
+// NBT reader: little-endian (Bedrock) by default, big-endian (Java) on request. No dependencies.
 /** @typedef {import('../types.js').NbtValue} NbtValue */
 /** @typedef {import('../types.js').NbtCompound} NbtCompound */
 
@@ -22,11 +22,13 @@ export class NbtError extends Error {
 const utf8 = new TextDecoder('utf-8');
 
 /**
- * Parse a little-endian NBT file with a named root tag.
+ * Parse an uncompressed NBT file with a named root tag.
  * @param {ArrayBuffer | Uint8Array} input
+ * @param {{ littleEndian?: boolean }} [opts]  Bedrock files are little-endian (default), Java files big-endian
  * @returns {{ name: string, type: number, value: NbtValue }}
  */
-export function readNbt(input) {
+export function readNbt(input, { littleEndian = true } = {}) {
+  const le = littleEndian;
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let pos = 0;
@@ -37,12 +39,12 @@ export function readNbt(input) {
   };
   const u8 = () => { need(1); return view.getUint8(pos++); };
   const i8 = () => { need(1); return view.getInt8(pos++); };
-  const i16 = () => { need(2); const v = view.getInt16(pos, true); pos += 2; return v; };
-  const u16 = () => { need(2); const v = view.getUint16(pos, true); pos += 2; return v; };
-  const i32 = () => { need(4); const v = view.getInt32(pos, true); pos += 4; return v; };
-  const i64 = () => { need(8); const v = view.getBigInt64(pos, true); pos += 8; return v; };
-  const f32 = () => { need(4); const v = view.getFloat32(pos, true); pos += 4; return v; };
-  const f64 = () => { need(8); const v = view.getFloat64(pos, true); pos += 8; return v; };
+  const i16 = () => { need(2); const v = view.getInt16(pos, le); pos += 2; return v; };
+  const u16 = () => { need(2); const v = view.getUint16(pos, le); pos += 2; return v; };
+  const i32 = () => { need(4); const v = view.getInt32(pos, le); pos += 4; return v; };
+  const i64 = () => { need(8); const v = view.getBigInt64(pos, le); pos += 8; return v; };
+  const f32 = () => { need(4); const v = view.getFloat32(pos, le); pos += 4; return v; };
+  const f64 = () => { need(8); const v = view.getFloat64(pos, le); pos += 8; return v; };
   const str = () => {
     const len = u16();
     need(len);

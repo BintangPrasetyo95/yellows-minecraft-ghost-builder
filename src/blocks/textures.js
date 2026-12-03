@@ -81,7 +81,79 @@ export function blockTextures(entry) {
     const t = s.upper_block_bit ? def.side ?? faces.north : def.down ?? faces.down;
     faces = { up: t, down: t, north: t, south: t, east: t, west: t };
   }
+  if (name === 'pumpkin') {
+    // blocks.json gives the uncarved pumpkin a face; in game it has none.
+    faces = { ...faces, south: faces.east, north: faces.east, west: faces.east };
+  }
+  faces = applyFacing(name, s, faces);
   return { faces, colour: averageColour(faces), known: true };
+}
+
+/**
+ * Blocks with a front. Values name the face in blocks.json data that holds the front texture
+ * (blocks.json is not consistent: furnaces have it on south, a lit furnace on east, observers on north),
+ * the face holding the back texture, and for dispensers/droppers the face holding the
+ * "front when facing up/down" texture.
+ * @type {Record<string, { front: FaceKey, back?: FaceKey, vertical?: FaceKey, sixWay?: boolean }>}
+ */
+const FRONTS = {
+  furnace: { front: 'south' }, lit_furnace: { front: 'east' },
+  smoker: { front: 'south' }, lit_smoker: { front: 'east' },
+  blast_furnace: { front: 'south' }, lit_blast_furnace: { front: 'east' },
+  carved_pumpkin: { front: 'south' }, lit_pumpkin: { front: 'south' },
+  beehive: { front: 'south' }, bee_nest: { front: 'south' },
+  loom: { front: 'north' }, lectern: { front: 'north' }, vault: { front: 'north' }, chiseled_bookshelf: { front: 'north' },
+  dispenser: { front: 'south', vertical: 'east', sixWay: true }, dropper: { front: 'south', vertical: 'east', sixWay: true },
+  observer: { front: 'north', back: 'south', sixWay: true },
+  command_block: { front: 'north', back: 'south', sixWay: true },
+  repeating_command_block: { front: 'north', back: 'south', sixWay: true },
+  chain_command_block: { front: 'north', back: 'south', sixWay: true },
+  barrel: { front: 'north', back: 'south', sixWay: true },
+};
+
+/** @typedef {'up' | 'down' | 'north' | 'south' | 'east' | 'west'} FaceKey */
+/** @type {Record<FaceKey, FaceKey>} */
+const OPPOSITE = { up: 'down', down: 'up', north: 'south', south: 'north', east: 'west', west: 'east' };
+/** facing_direction ints: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east */
+const SIX = /** @type {FaceKey[]} */ (['down', 'up', 'north', 'south', 'west', 'east']);
+/** legacy "direction" ints: 0 south, 1 west, 2 north, 3 east */
+const FOUR = /** @type {FaceKey[]} */ (['south', 'west', 'north', 'east']);
+
+/**
+ * Which way a block's front points, in structure space, or null if its states don't say.
+ * @param {import('../types.js').NbtCompound} s
+ * @returns {FaceKey | null}
+ */
+export function facingOf(s) {
+  const str = s['minecraft:cardinal_direction'] ?? s['minecraft:facing_direction'] ?? s['minecraft:block_face'];
+  if (typeof str === 'string' && str in OPPOSITE) return /** @type {FaceKey} */ (str);
+  if (typeof s.facing_direction === 'number') return SIX[s.facing_direction] ?? null;
+  if (typeof s.direction === 'number') return FOUR[s.direction & 3] ?? null;
+  return null;
+}
+
+/**
+ * Rotate the front (and back) texture of facing blocks onto the side they face.
+ * @param {string} name @param {import('../types.js').NbtCompound} states @param {Faces} f @returns {Faces}
+ */
+function applyFacing(name, states, f) {
+  const spec = FRONTS[name];
+  if (!spec) return f;
+  const dir = facingOf(states);
+  if (!dir) return f;
+  if ((dir === 'up' || dir === 'down') && !spec.sixWay) return f;
+  const used = new Set([spec.front, spec.back, spec.vertical]);
+  const sideKey = /** @type {FaceKey[]} */ (['west', 'east', 'north', 'south']).find(k => !used.has(k)) ?? 'west';
+  const side = f[sideKey];
+  const front = (dir === 'up' || dir === 'down') && spec.vertical ? f[spec.vertical] : f[spec.front];
+  const back = spec.back ? f[spec.back] : null;
+  /** @type {Faces} */
+  const out = (dir === 'up' || dir === 'down')
+    ? { up: side, down: side, north: side, south: side, east: side, west: side }
+    : { up: f.up, down: f.down, north: side, south: side, east: side, west: side };
+  out[dir] = front;
+  out[OPPOSITE[dir]] = back ?? ((dir === 'up' || dir === 'down') ? f.up : side);
+  return out;
 }
 
 /** Mean of the six face colours. @param {Faces} faces @returns {[number, number, number]} */
