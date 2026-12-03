@@ -28,3 +28,4 @@ desktop.ini
 *.log
 .env
 .env.*
+.claude/worktrees/
