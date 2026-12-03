@@ -158,27 +158,23 @@ test('stand geometry gets bounds covering the biggest build (fixes culling when 
   assert.equal(g.description.texture_width, 64);
 });
 
-test('tint test S9b: horse_leather_armor gets 3 layers, filled three ways; cores stay grey meanwhile', async () => {
-  const { tintOf } = await import('../src/pack/tint.js');
-  assert.deepEqual(tintOf('textures/blocks/leaves_oak'), [0.467, 0.671, 0.184]);
-  assert.equal(tintOf('textures/blocks/stone'), null);
+test('leaves and grass use vanilla pre-coloured carried textures (grey/pink leaves fix)', async () => {
+  const { carriedTexture } = await import('../src/pack/carried.js');
+  assert.equal(carriedTexture('textures/blocks/leaves_oak'), 'textures/blocks/leaves_oak_carried');
+  assert.equal(carriedTexture('textures/blocks/grass_top'), 'textures/blocks/grass_carried');
+  assert.equal(carriedTexture('textures/blocks/waterlily'), 'textures/blocks/carried_waterlily');
+  assert.equal(carriedTexture('textures/blocks/stone'), 'textures/blocks/stone');
+  assert.equal(carriedTexture('textures/blocks/double_plant_grass_top'), 'textures/blocks/double_plant_grass_top');
   const { files } = buildPack(project([{ name: 'tree', anchor: 'centre', structure: tree }]));
   assert.deepEqual(validatePack(files), []);
   const d = JSON.parse(files['entity/armor_stand.entity.json'])['minecraft:client_entity'].description;
-  assert.equal(d.materials.ghost_tint, 'horse_leather_armor');
-  assert.ok(files['textures/ghost/blank.png']);
-  const rc = JSON.parse(files['render_controllers/ghost_tint_test.render_controllers.json']).render_controllers;
-  const T = 'Texture.ghost_tint_leaves_oak', B = 'Texture.ghost_blank';
-  assert.deepEqual(rc['controller.render.ghost.tint_a.leaves_oak'].textures, [T, B, T]);
-  assert.deepEqual(rc['controller.render.ghost.tint_b.leaves_oak'].textures, [B, B, T]);
-  assert.deepEqual(rc['controller.render.ghost.tint_c.leaves_oak'].textures, [T, T, T]);
-  for (const n of ['tint_a', 'tint_b', 'tint_c']) {
-    assert.deepEqual(rc[`controller.render.ghost.${n}.leaves_oak`].color, { r: '0.467', g: '0.671', b: '0.184', a: '1.0' });
-    assert.deepEqual(rc[`controller.render.ghost.${n}.leaves_oak`].materials, [{ '*': 'Material.ghost_tint' }]);
-  }
-  // the build's own leaves use the normal core material (the pink bug: 1 texture for a 3-layer material)
+  assert.equal(d.textures.ghost_tex_leaves_oak, 'textures/blocks/leaves_oak_carried');
+  assert.equal(d.textures.ghost_tex_leaves_birch, 'textures/blocks/leaves_birch_carried');
+  // plain core material, no colour tricks, no test leftovers
   const own = JSON.parse(files['render_controllers/ghost_tree.render_controllers.json']).render_controllers;
   assert.deepEqual(own['controller.render.ghost.tree.leaves_oak'].materials, [{ '*': 'Material.ghost_core' }]);
   assert.equal(own['controller.render.ghost.tree.leaves_oak'].color, undefined);
-  assert.ok(nameProblem('tint_a'));
+  assert.equal(d.materials.ghost_tint, undefined);
+  assert.ok(!files['render_controllers/ghost_tint_test.render_controllers.json']);
+  assert.equal(nameProblem('tint_a'), null);
 });

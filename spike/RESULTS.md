@@ -99,11 +99,17 @@ Checks: which looks most like real leaves/grass; do the leaves keep their see-th
 Results (2026-12-03): user picked **`tint_horse`** (looked best), but once applied to the build the leaves were **pink**, and the test cube had been pink too.
 Cause: `horse_leather_armor` is a 3-layer material. Vanilla horses (`horse_v3.entity.json` + `controller.render.horse.v4`) pass 3 textures: coat, markings, armour; `color` tints the armour layer. We passed 1 texture, so the missing layers showed the game's pink placeholder. Cores went back to plain grey.
 
-## S9b: Filling horse_leather_armor's 3 layers (pending, 2026-12-03)
+## S9b: Filling horse_leather_armor's 3 layers (2026-12-03) ❌
 A stand named one of these shows an oak leaves cube and a grass top cube 2–3 blocks to the viewer's right (`src/pack/tintTest.js`); `blank` is our own fully transparent 16×16 PNG:
 - `tint_none`: as now (grey), for comparison
 - `tint_a`: textures [leaves, blank, leaves]
 - `tint_b`: textures [blank, blank, leaves]
 - `tint_c`: textures [leaves, leaves, leaves]
 Checks: which one is green like real leaves/grass (not pink, not grey); do the leaves keep their see-through holes.
+Results: none came out green. Test removed.
+
+## S9c: Carried textures (pending, 2026-12-03)
+Vanilla ships pre-coloured "carried" versions of the tinted textures for inventory icons (bedrock-samples `terrain_texture.json`: `leaves_oak_carried`, `leaves_spruce_carried`, `leaves_birch_carried`, `leaves_jungle_carried`, `leaves_acacia_carried`, `leaves_big_oak_carried`, `mangrove_leaves_carried`, `grass_carried`, `grass_side_carried`, `tallgrass_carried`, `fern_carried`, `vine_carried`, `carried_waterlily`).
+**Decision:** the pack's entity textures for these cores point at the carried paths (`src/pack/carried.js`); plain `entity_alphatest`, no colour. Vanilla paths only, no image copied. Double plants have no carried halves and stay grey.
+Checks: leaves, grass tops/sides, ferns, vines, lily pads green in the ghost and in the chest icons; leaves keep their holes.
 Results: pending.
