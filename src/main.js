@@ -7,7 +7,7 @@ import { validatePack } from './pack/validate.js';
 import { zipPack, readPackProject } from './pack/zip.js';
 import { newProject } from './pack/project.js';
 import { nameProblem, nameFromFile } from './pack/names.js';
-import { shortName } from './blocks/textures.js';
+import { materials, itemLabel } from './blocks/items.js';
 /** @typedef {import('./types.js').Project} Project */
 /** @typedef {import('./types.js').Building} Building */
 /** @typedef {import('./types.js').Anchor} Anchor */
@@ -111,12 +111,17 @@ function card(b) {
   anchor.value = b.anchor;
   const usage = h('p', { class: 'muted' }, [usageText(b.name, m.layerCount)]);
 
-  const counts = new Map();
-  for (const i of b.structure.blocks) if (i >= 0) {
-    const n = shortName(b.structure.palette[i].name);
-    if (n !== 'air' && n !== 'structure_void') counts.set(n, (counts.get(n) ?? 0) + 1);
-  }
-  const list = h('ul', {}, [...counts].sort((a, z) => z[1] - a[1]).map(([n, c]) => h('li', { textContent: `${n} × ${c.toLocaleString()}` })));
+  const mats = materials(b.structure);
+  const matTable = (/** @type {ReturnType<typeof materials>} */ mm) => h('table', { class: 'mats' }, mm.rows.map(r =>
+    h('tr', {}, [h('td', { textContent: itemLabel(r.item) }), h('td', { class: 'num', textContent: r.count.toLocaleString() }), h('td', { class: 'muted', textContent: r.text })])));
+  const layerSelect = h('select', {}, Array.from({ length: m.layerCount }, (_, i) => h('option', { value: String(i), textContent: `Layer ${i + 1}` })));
+  const layerBox = h('div');
+  const showLayer = () => {
+    const lm = materials(b.structure, Number(layerSelect.value));
+    layerBox.replaceChildren(h('p', { class: 'muted', textContent: lm.total ? `${lm.total.toLocaleString()} items · stand name "${b.name}:${Number(layerSelect.value) + 1}"` : 'Nothing on this layer.' }), matTable(lm));
+  };
+  layerSelect.addEventListener('change', showLayer);
+  showLayer();
   const warn = [];
   if (m.unknown.length) warn.push(h('p', { class: 'warn', textContent: `Shown in magenta (unknown): ${m.unknown.join(', ')}` }));
   const skipped = Object.entries(m.skipped);
@@ -133,12 +138,16 @@ function card(b) {
     h('p', { textContent: `${b.structure.size.join(' × ')} · ${countBlocks(b.structure).toLocaleString()} blocks · ${m.layerCount} layers · ${m.cubeCount.toLocaleString()} cubes · ${m.cores.length + 1} textures` }),
     usage,
     ...warn,
-    h('details', {}, [h('summary', { textContent: `Blocks (${counts.size} types)` }), list]),
+    h('details', {}, [
+      h('summary', { textContent: `Materials: ${mats.total.toLocaleString()} items, ${mats.slots} stacks (${mats.shulkers} shulker box${mats.shulkers === 1 ? '' : 'es'})` }),
+      matTable(mats),
+    ]),
+    h('details', {}, [h('summary', { textContent: 'Materials per layer' }), h('label', { class: 'field' }, ['Show ', layerSelect]), layerBox]),
   ]);
 }
 
 function usageText(/** @type {string} */ name, /** @type {number} */ layers) {
-  return name ? `Rename the stand "${name}" for the whole build, or "${name}:1" … "${name}:${layers}" for one layer.` : '';
+  return name ? `Rename the stand "${name}" for the whole build, "${name}:1" … "${name}:${layers}" for one layer, or "${name}:list" for the materials list.` : '';
 }
 
 function updateDownload() {

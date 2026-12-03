@@ -89,3 +89,8 @@ input, select {
 .howto { margin: 24px 0 40px; }
 .howto summary { cursor: pointer; font-weight: 600; }
 .howto li { margin: 4px 0; }
+
+.mats { border-collapse: collapse; margin: 6px 0; width: 100%; max-width: 520px; }
+.mats td { padding: 2px 8px 2px 0; vertical-align: top; }
+.mats td.num { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); }
+details > .field { margin: 8px 0; }

@@ -8,6 +8,8 @@ import { armorStandEntity, CORE_MATERIAL, SHELL_MATERIAL } from './armorStandEnt
 import { manifest } from './manifest.js';
 import { serializeProject, PROJECT_PATH } from './project.js';
 import { nameProblem, textureSlug, isNameAny, allNames } from './names.js';
+import { materials, materialsText } from '../blocks/items.js';
+import { renderPanel, panelGeometry } from './materialsPanel.js';
 /** @typedef {import('../types.js').Project} Project */
 /** @typedef {import('../types.js').PackFiles} PackFiles */
 /** @typedef {import('../types.js').GhostModel} GhostModel */
@@ -86,6 +88,26 @@ export function buildPack(project) {
       rc[ctrl] = renderController({ building: b.name, geometryKey: geoKey, textureKey: texKey, materialKey: CORE_MATERIAL, bones: boneNames(geo) });
       controllers.push({ [ctrl]: shown });
     }
+    // Materials list: text file + a panel above the stand when it's named "<building>:list".
+    const mats = materials(b.structure);
+    files[`materials/${b.name}.txt`] = materialsText(b.name, b.structure);
+    const panel = renderPanel(b.name, mats);
+    const listTexPath = `textures/ghost/${b.name}_list`;
+    files[`${listTexPath}.png`] = panel.png;
+    const listKey = `ghost_${b.name}_list`;
+    const listId = `geometry.ghost.${b.name}.list`;
+    textures[listKey] = listTexPath;
+    geometry[listKey] = listId;
+    files[`models/entity/ghost/${b.name}/list.geo.json`] = json(panelGeometry(listId, panel.width, panel.height));
+    const listCtrl = `controller.render.ghost.${b.name}.list`;
+    rc[listCtrl] = {
+      geometry: `Geometry.${listKey}`,
+      materials: [{ '*': `Material.${SHELL_MATERIAL}` }],
+      textures: [`Texture.${listKey}`],
+      ignore_lighting: true,
+    };
+    controllers.push({ [listCtrl]: isNameAny([`${b.name}:list`]) });
+
     files[`render_controllers/ghost_${b.name}.render_controllers.json`] = json({ format_version: '1.8.0', render_controllers: rc });
   }
 
