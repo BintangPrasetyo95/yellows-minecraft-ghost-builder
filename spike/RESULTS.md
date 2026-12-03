@@ -82,3 +82,7 @@ Shells: one geometry + one controller using our own 64×64 colour atlas (hand-pi
 Checks: does the solid cube look clean or busy? Do cores inside the solid cube distract (`c_all` vs `c_exposed`)? Do the atlas colours show on the right blocks? Lit or bright cores?
 Results (2026-12-03): user wants **every block to have a core** and **keep the inner shell walls** (no shell face culling): `c_all` cores + `c_nocull` shells.
 **Decision — final look:** per block: core (inset 5, real texture, `entity_alphatest`, lit) + shell (inset 1, all 6 faces, atlas colour, `entity_alphablend`, `ignore_lighting`). 2 cubes per block → limit ≈10,000 blocks per pack (PC). Shell colour source: pending user approval (see M3).
+
+## S8: Entity culling (found in the tree test, 2026-12-03)
+The ghost vanished when the armor stand left the screen. The game culls the entity with the visible bounds of its **default** geometry (vanilla geometry.armor_stand: 1.5 blocks) and ignores the bounds of render-controller geometries.
+**Decision (confirmed in game):** the pack ships the vanilla stand model as `geometry.armor_stand.ghost` (bones unchanged) with visible bounds covering the biggest building, set as the entity's default geometry.

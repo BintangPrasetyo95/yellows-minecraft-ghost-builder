@@ -44,7 +44,7 @@ test('entity keeps vanilla and adds name-gated controllers', () => {
   const d = JSON.parse(files['entity/armor_stand.entity.json'])['minecraft:client_entity'].description;
   assert.equal(d.identifier, 'minecraft:armor_stand');
   assert.equal(d.render_controllers[0], 'controller.render.armor_stand');
-  assert.equal(d.geometry.default, 'geometry.armor_stand');
+  assert.equal(d.geometry.default, 'geometry.armor_stand.ghost', 'vanilla stand model copied with bigger bounds');
   assert.equal(d.materials.ghost_shell, 'entity_alphablend');
   const shell = d.render_controllers.find(r => typeof r === 'object' && r['controller.render.ghost.hut.shell']);
   assert.equal(shell['controller.render.ghost.hut.shell'], "query.is_name_any('hut', 'hut:1', 'hut:2')");
@@ -141,4 +141,17 @@ test('shell size setting is saved in the project and used by the pack', () => {
   // unknown values are dropped (default 14/16)
   const bad = JSON.parse(serializeProject(p)); bad.settings.shellInset = 7;
   assert.deepEqual(parseProject(JSON.stringify(bad)).settings, {});
+});
+
+test('stand geometry gets bounds covering the biggest build (fixes culling when looking away)', () => {
+  const { files } = buildPack(project([{ name: 'hut', anchor: 'centre', structure: small() }, { name: 'tree', anchor: 'front', structure: tree }]));
+  assert.deepEqual(validatePack(files), []);
+  const d = JSON.parse(files['entity/armor_stand.entity.json'])['minecraft:client_entity'].description;
+  assert.equal(d.geometry.default, 'geometry.armor_stand.ghost');
+  const g = JSON.parse(files['models/entity/ghost/armor_stand_ghost.geo.json'])['minecraft:geometry'][0];
+  const treeGeo = JSON.parse(files['models/entity/ghost/tree/shell.geo.json'])['minecraft:geometry'][0].description;
+  assert.equal(g.description.visible_bounds_width, treeGeo.visible_bounds_width);
+  assert.ok(g.description.visible_bounds_height >= treeGeo.visible_bounds_height);
+  assert.equal(g.bones.length, 11, 'vanilla bones unchanged');
+  assert.equal(g.description.texture_width, 64);
 });

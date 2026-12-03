@@ -2,7 +2,8 @@
 // Project → all files of the resource pack (pure; zipping happens in zip.js).
 import { buildGhost } from '../mesh/build.js';
 import { buildAtlas, buildPackIcon } from './atlas.js';
-import { coreGeometry, shellGeometry, boneNames } from './geometry.js';
+import { coreGeometry, shellGeometry, boneNames, visibleBounds } from './geometry.js';
+import vanillaGeometry from '../data/vanillaArmorStandGeometry.js';
 import { renderController } from './renderControllers.js';
 import { armorStandEntity, CORE_MATERIAL, SHELL_MATERIAL } from './armorStandEntity.js';
 import { manifest } from './manifest.js';
@@ -13,6 +14,22 @@ import { renderPanel, panelGeometry } from './materialsPanel.js';
 /** @typedef {import('../types.js').Project} Project */
 /** @typedef {import('../types.js').PackFiles} PackFiles */
 /** @typedef {import('../types.js').GhostModel} GhostModel */
+
+export const STAND_GEOMETRY = 'geometry.armor_stand.ghost';
+
+/**
+ * Vanilla armor stand geometry (unchanged bones) under STAND_GEOMETRY with large visible bounds.
+ * @param {number} width blocks @param {number} height blocks
+ */
+export function standGeometry(width, height) {
+  const g = JSON.parse(JSON.stringify(vanillaGeometry));
+  const d = g['minecraft:geometry'][0].description;
+  d.identifier = STAND_GEOMETRY;
+  d.visible_bounds_width = width;
+  d.visible_bounds_height = height;
+  d.visible_bounds_offset = [0, height / 2 - 1, 0];
+  return g;
+}
 
 /**
  * Next version for an export: same UUIDs, patch number + 1.
@@ -43,6 +60,8 @@ export function buildPack(project) {
   /** @type {Record<string, string>[]} */
   const controllers = [];
   const json = (/** @type {any} */ o) => JSON.stringify(o);
+  // Largest visible bounds of any building, for the stand's own geometry (see standGeometry).
+  let boundsW = 0, boundsH = 0;
 
   const names = project.buildings.map(b => b.name);
   names.forEach((n, i) => {
@@ -56,6 +75,9 @@ export function buildPack(project) {
     if (!model.blockCount) { warnings.push(`"${b.name}" has no blocks and was left out.`); continue; }
     if (model.unknown.length) warnings.push(`"${b.name}": unknown blocks shown in magenta: ${model.unknown.join(', ')}`);
 
+    const vb = visibleBounds(model.bounds);
+    boundsW = Math.max(boundsW, vb.visible_bounds_width);
+    boundsH = Math.max(boundsH, vb.visible_bounds_height);
     const shown = isNameAny(allNames(b.name, model.layerCount));
     /** @type {Record<string, any>} */
     const rc = {};
@@ -109,6 +131,14 @@ export function buildPack(project) {
     controllers.push({ [listCtrl]: isNameAny([`${b.name}:list`]) });
 
     files[`render_controllers/ghost_${b.name}.render_controllers.json`] = json({ format_version: '1.8.0', render_controllers: rc });
+  }
+
+  // The game culls the whole entity using the bounds of its *default* geometry (vanilla: 1.5 blocks),
+  // ignoring the ghost geometries' bounds, so the ghost vanished when the stand left the screen.
+  // Ship the vanilla stand model under our own identifier with bounds covering every building.
+  if (boundsW) {
+    files['models/entity/ghost/armor_stand_ghost.geo.json'] = json(standGeometry(boundsW, Math.max(boundsH, 3)));
+    geometry.default = STAND_GEOMETRY;
   }
 
   files['manifest.json'] = JSON.stringify(manifest(project.pack, names), null, 2);

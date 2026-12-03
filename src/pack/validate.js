@@ -26,7 +26,7 @@ export function validatePack(files) {
     if (path.startsWith('render_controllers/')) Object.assign(controllers, j.render_controllers);
   }
   for (const [key, id] of Object.entries(d.geometry)) {
-    if (key !== 'default' && !geoIds.has(id)) problems.push(`entity geometry "${key}" → missing ${id}`);
+    if (id !== 'geometry.armor_stand' && !geoIds.has(id)) problems.push(`entity geometry "${key}" → missing ${id}`);
   }
   for (const [key, path] of Object.entries(d.textures)) {
     const p = /** @type {string} */ (path);
