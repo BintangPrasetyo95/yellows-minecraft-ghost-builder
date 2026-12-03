@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { blockItem, stackText, stackSize, materials, materialsText, itemLabel, itemBlocks } from '../src/blocks/items.js';
-import { chestStacks, chestCount, arrangeChests, renderPanelTexture, panelCubes, chestTitle, slotIcon, iconRects, FONT, PER_CHEST, SCALE, CHEST_W, CHEST_H } from '../src/pack/materialsPanel.js';
+import { chestStacks, chestCount, arrangeChests, renderPanelTexture, panelCubes, chestTitle, slotIcon, iconBoxes, ICON_ROT_FRONT, ICON_ROT_BACK, FONT, PER_CHEST, SCALE, CHEST_W, CHEST_H } from '../src/pack/materialsPanel.js';
 import { buildGhost } from '../src/mesh/build.js';
 import { buildPack, PANEL_Y, poseSteps, POSE_STEPS } from '../src/pack/build.js';
 import { validatePack } from '../src/pack/validate.js';
@@ -125,13 +125,34 @@ test('panel cubes: above y0, icons on their slot, front and mirrored back, count
   const stacked = panelCubes({ stacks: Array.from({ length: 120 }, () => ({ item: 'stone', count: 64 })), mode: 'stacked', titles: [0, 0, 0] }, 100, 1, () => null);
   assert.ok(stacked.bounds.max[1] - 100 > 3 * CHEST_H * SCALE - 1, 'three chests on top of each other');
   assert.ok(stacked.bounds.max[0] - stacked.bounds.min[0] < CHEST_W * SCALE + 1e-3);
-  assert.deepEqual(iconRects('oak_slab'), [[0, 8, 16, 8]]);
-  assert.equal(iconRects('oak_stairs').length, 2);
-  for (const it of ['white_carpet', 'oak_fence', 'oak_fence_gate', 'glass_pane', 'cobblestone_wall', 'stone_button', 'stone_pressure_plate']) {
-    assert.notDeepEqual(iconRects(it), [[0, 0, 16, 16]], it);
-    for (const [x, y, w, h] of iconRects(it)) assert.ok(x >= 0 && y >= 0 && x + w <= 16 && y + h <= 16, it);
-  }
-  assert.deepEqual(iconRects('oak_planks'), [[0, 0, 16, 16]]);
+  // 3D icon: boxes scaled into the icon, rotated about its centre, only the shown faces, filed per face texture
+  const faces = { up: 'textures/blocks/t_up', north: 'textures/blocks/t_n', west: 'textures/blocks/t_w' };
+  const cube = panelCubes({ stacks: [{ item: 'oak_stairs', count: 5 }], mode: 'side', titles: [0] }, 100, 1,
+    item => ({ boxes: iconBoxes(item, e(item)), faces }));
+  const ups = cube.icons.get('textures/blocks/t_up');
+  assert.equal(ups.length, 2 * 2, 'two boxes × front/back');
+  assert.deepEqual(Object.keys(cube.icons.get('textures/blocks/t_n')[0].uv), ['north']);
+  const [fu, , bu] = ups;
+  assert.deepEqual(fu.rotation, ICON_ROT_FRONT);
+  assert.deepEqual(bu.rotation, ICON_ROT_BACK);
+  assert.ok(fu.pivot[2] < 0 && bu.pivot[2] > 0);
+  assert.ok(Math.abs(fu.pivot[0] + bu.pivot[0]) < 1e-3, 'back copy mirrored');
+  // the rotated cube (radius ≤ edge·0.87) stays in front of the frame and behind the numbers
+  const edge = fu.size[0];
+  const num = cube.panel.find(q => q.uv.north && q.size[0] < 6 && q.origin[2] < -1);
+  assert.ok(num, 'number quad in front');
+  assert.ok(fu.pivot[2] + edge * 0.87 < -0.1 && fu.pivot[2] - edge * 0.87 > num.origin[2]);
+  // shapes
+  assert.deepEqual(iconBoxes('stone', e('stone')), [[0, 0, 0, 16, 16, 16]]);
+  assert.deepEqual(iconBoxes('oak_slab', e('oak_slab')), [[0, 0, 0, 16, 8, 16]]);
+  assert.equal(iconBoxes('oak_fence', e('oak_fence')).length, 4);
+  assert.equal(iconBoxes('oak_door', e('wooden_door')), null, 'doors are flat pictures');
+  assert.equal(iconBoxes('red_bed', e('bed')), null);
+  assert.equal(iconBoxes('torch', e('torch')), null);
+  assert.equal(iconBoxes('glass_pane', e('glass_pane')), null);
+  // flat picture for non-cube items
+  const flat = panelCubes({ stacks: [{ item: 'torch', count: 3 }], mode: 'side', titles: [0] }, 100, 1, () => ({ texture: 'textures/blocks/torch_on' }));
+  assert.equal(flat.icons.get('textures/blocks/torch_on').length, 2);
 });
 
 test('pose steps: 11 equal cumulative steps to 100%, merged when there are fewer layers', () => {

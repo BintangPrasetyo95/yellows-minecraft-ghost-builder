@@ -11,7 +11,7 @@ import { serializeProject, PROJECT_PATH } from './project.js';
 import { nameProblem, textureSlug, isNameAny, allNames, POSE } from './names.js';
 import { materials, materialsText, itemBlocks } from '../blocks/items.js';
 import { blockTextures } from '../blocks/textures.js';
-import { chestStacks, chestCount, chestTitle, renderPanelTexture, panelCubes } from './materialsPanel.js';
+import { chestStacks, chestCount, chestTitle, renderPanelTexture, panelCubes, iconBoxes, ICON_SHOWN } from './materialsPanel.js';
 /** @typedef {import('../types.js').Project} Project */
 /** @typedef {import('../types.js').PackFiles} PackFiles */
 /** @typedef {import('../types.js').GhostModel} GhostModel */
@@ -127,12 +127,14 @@ export function buildPack(project) {
     const coreTextures = new Set(model.cores.map(c => c.texture));
     /** @type {RGB[]} */
     const flatColours = [];
-    /** @type {Map<string, { texture: string } | { colour: number }>} */
+    /** @type {Map<string, import('./materialsPanel.js').Icon>} */
     const icons = new Map();
     for (const [item, entry] of itemBlocks(b.structure)) {
       const t = blockTextures(entry);
+      const boxes = iconBoxes(item, entry);
       const tex = ICON_FACES.map(f => t.faces[f]).find(x => coreTextures.has(x));
-      if (tex) icons.set(item, { texture: tex });
+      if (boxes && ICON_SHOWN.every(f => coreTextures.has(t.faces[f]))) icons.set(item, { boxes, faces: { up: t.faces.up, north: t.faces.north, west: t.faces.west } });
+      else if (tex) icons.set(item, { texture: tex });
       else { icons.set(item, { colour: flatColours.length }); flatColours.push(t.colour); }
     }
     /** @type {string[]} */

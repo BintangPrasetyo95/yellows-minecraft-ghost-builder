@@ -133,13 +133,15 @@ export function materialsText(name, s) {
 }
 
 /**
- * One palette entry per item, used to pick the item's icon texture.
+ * One placed palette entry per item, used to pick the item's icon (shape and textures).
  * @param {Structure} s @returns {Map<string, PaletteEntry>}
  */
 export function itemBlocks(s) {
   /** @type {Map<string, PaletteEntry>} */
   const out = new Map();
-  for (const e of s.palette) {
+  const used = new Set(s.blocks);
+  for (const [i, e] of s.palette.entries()) {
+    if (!used.has(i)) continue;
     const it = blockItem(e);
     if (it && !out.has(it.item)) out.set(it.item, e);
   }

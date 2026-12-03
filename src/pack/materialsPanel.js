@@ -3,11 +3,14 @@
 // chests side by side (or stacked) when needed. Floats above the armor stand's head.
 // One small texture per building (our own drawing + a built-in 5×7 pixel font, pure JS, no canvas)
 // holds a blank chest frame, the stack numbers 2–64, the titles and flat colour cells; every panel is
-// assembled from quads cut out of it. Item icons are vanilla block textures drawn as quads by the core
-// geometries (see pack/build.js), so the pack ships no Mojang images.
+// assembled from quads cut out of it. Item icons are vanilla block textures drawn by the core geometries
+// (see pack/build.js): blocks as small 3D shapes in the inventory's isometric view, other items as a
+// flat picture, so the pack ships no Mojang images.
 import { encodePng } from './png.js';
 import { stackSize } from '../blocks/items.js';
+import { blockShape, FULL } from '../blocks/shapes.js';
 /** @typedef {import('../blocks/items.js').MaterialRow} MaterialRow */
+/** @typedef {import('../types.js').PaletteEntry} PaletteEntry */
 
 // 5×7 glyphs, one 5-bit number per row (MSB = left pixel).
 export const FONT = /** @type {Record<string, number[]>} */ ({
@@ -48,6 +51,22 @@ export const SCALE = 8 / SLOT;
 // Depth of the layers in front of (and, mirrored, behind) the panel plane, in model units.
 // Front and back frames are apart so they never fight even if the material draws back faces.
 const FRAME_Z = 0.1, ICON_Z = 0.4, TEXT_Z = 0.8;
+// 3D icons: a cube of ICON_EDGE px seen from the inventory angle fits the 16 px icon area
+// (its outline is 1.63 × the edge tall). Its centre sits far enough out that the whole rotated
+// cube is in front of the frame; the stack numbers float in front of the cube.
+const ICON_EDGE = 9.6;
+const CUBE_Z = FRAME_Z + 0.1 + ICON_EDGE * SCALE * 0.87;
+const COUNT_Z = CUBE_Z + ICON_EDGE * SCALE * 0.87 + 0.2;
+/**
+ * Inventory view (spin 45° about the vertical, tilt the top 35.26° towards the viewer) in Bedrock's
+ * x-then-y-then-z order, for the front copy (viewer at −Z) and the back copy (turned 180°).
+ * From either side this shows the up, north and west faces. Not checked in game yet: if icons show
+ * their bottom, negate the first two angles of both.
+ */
+export const ICON_ROT_FRONT = [-45, -35.264, 30];
+export const ICON_ROT_BACK = [135, 35.264, 150];
+/** Faces of an icon shape that face the viewer (see ICON_ROT_*). */
+export const ICON_SHOWN = /** @type {const} */ (['up', 'north', 'west']);
 
 // Texture atlas: frame, then number cells, then title rows, then colour cells.
 const NUM_W = 12, NUM_H = 8, NUM_PER_ROW = Math.floor(CHEST_W / NUM_W);
@@ -174,23 +193,34 @@ export function chestTitle(name, extra, k, chests) {
   return n + tail;
 }
 
+/** @typedef {[number, number, number, number, number, number]} Box6  x0, y0, z0, x1, y1, z1 in block units 0..16 */
+
 /**
- * Parts of the 16×16 icon to draw, as [x, y, w, h] in texture pixels (the same part of the block
- * texture is used). Rough shapes, so that items sharing a texture with a full block (planks and
- * fences, wool and carpet, glass and panes) can be told apart; everything else is the whole texture.
- * @param {string} item @returns {Rect[]}
+ * 3D icon shape for an item, as boxes in block units (front = −Z / north), or null when the item
+ * shows as a flat picture in the inventory (doors, beds, torches, plants, panes…).
+ * @param {string} item @param {PaletteEntry} entry a placed block of this item
+ * @returns {Box6[] | null}
  */
-export function iconRects(item) {
-  if (/stairs$/.test(item)) return [[0, 8, 16, 8], [0, 0, 8, 8]];
-  if (/slab\d*$/.test(item)) return [[0, 8, 16, 8]];
-  if (/carpet$/.test(item)) return [[0, 12, 16, 4]];
-  if (/pressure_plate$/.test(item)) return [[2, 12, 12, 3]];
-  if (/button$/.test(item)) return [[5, 6, 6, 4]];
-  if (/fence_gate$/.test(item)) return [[0, 2, 2, 12], [14, 2, 2, 12], [2, 3, 12, 3], [2, 9, 12, 3]];
-  if (/fence$/.test(item)) return [[2, 0, 4, 16], [10, 0, 4, 16], [6, 3, 4, 3], [6, 9, 4, 3]];
-  if (/glass_pane$|^iron_bars$/.test(item)) return [[6, 0, 4, 16]];
-  if (/_wall$/.test(item)) return [[4, 0, 8, 16], [0, 5, 16, 8]];
-  return [[0, 0, 16, 16]];
+export function iconBoxes(item, entry) {
+  if (/stairs$/.test(item)) return [[0, 0, 0, 16, 8, 16], [0, 8, 8, 16, 16, 16]];
+  if (/slab\d*$/.test(item)) return [[0, 0, 0, 16, 8, 16]];
+  if (/carpet$/.test(item)) return [[0, 0, 0, 16, 1, 16]];
+  if (/pressure_plate$/.test(item)) return [[1, 0, 1, 15, 1, 15]];
+  if (/trapdoor$/.test(item)) return [[0, 0, 0, 16, 3, 16]];
+  if (/button$/.test(item)) return [[5, 6, 6, 11, 10, 10]];
+  if (/fence_gate$/.test(item)) return [[0, 5, 7, 2, 16, 9], [14, 5, 7, 16, 16, 9], [2, 6, 7, 14, 9, 9], [2, 12, 7, 14, 15, 9]];
+  if (/fence$/.test(item)) return [[0, 0, 6, 4, 16, 10], [12, 0, 6, 16, 16, 10], [4, 12, 7, 12, 15, 9], [4, 6, 7, 12, 9, 9]];
+  if (/_wall$/.test(item)) return [[4, 0, 4, 12, 16, 12], [0, 0, 5, 16, 13, 11]];
+  if (/^(chest|trapped_chest|ender_chest)$/.test(item)) return [[1, 0, 1, 15, 14, 15]];
+  if (/door$/.test(item) || /(^|_)bed$/.test(item)) return null;
+  return blockShape(entry) === FULL ? [[0, 0, 0, 16, 16, 16]] : null;
+}
+
+/** Texture part [u, v, w, h] (16 px block texture) a box face shows, like the block in the world. @param {Box6} b @param {string} face */
+function faceUV([x0, y0, z0, x1, y1, z1], face) {
+  if (face === 'up' || face === 'down') return [x0, z0, x1 - x0, z1 - z0];
+  if (face === 'north' || face === 'south') return [x0, 16 - y1, x1 - x0, y1 - y0];
+  return [z0, 16 - y1, z1 - z0, y1 - y0];
 }
 
 /** Round to 4 decimals (keeps the JSON short and free of float noise). @param {number} v */
@@ -204,12 +234,17 @@ const r4 = v => Math.round(v * 1e4) / 1e4;
  */
 
 /**
+ * How an item's icon is drawn: a flat picture, a 3D shape (texture per shown face), or a colour square.
+ * @typedef {{ texture: string } | { boxes: Box6[], faces: Record<typeof ICON_SHOWN[number], string> } | { colour: number }} Icon
+ */
+
+/**
  * Cubes for one panel, centred over the stand with its bottom at y0, readable from the front (−Z)
  * and, mirrored, from behind. Returns the cubes on the panel texture and the icon cubes per block texture.
  * @param {PanelSpec} spec
  * @param {number} y0 model units
  * @param {number} titleCount titles in the texture (to find the colour cells)
- * @param {(item: string) => { texture: string } | { colour: number } | null} iconOf
+ * @param {(item: string) => Icon | null} iconOf
  */
 export function panelCubes(spec, y0, titleCount, iconOf) {
   const chests = chestCount(spec.stacks.length);
@@ -219,6 +254,7 @@ export function panelCubes(spec, y0, titleCount, iconOf) {
   const panel = [];
   /** @type {Map<string, object[]>} */
   const icons = new Map();
+  const iconList = (/** @type {string} */ tex) => { let l = icons.get(tex); if (!l) { l = []; icons.set(tex, l); } return l; };
   /**
    * Front quad and mirrored back quad for a pixel rect of the panel, cut from uv of the texture.
    * @param {Rect} r @param {number} z @param {Rect} uv @param {object[]} out
@@ -238,13 +274,27 @@ export function panelCubes(spec, y0, titleCount, iconOf) {
   spec.stacks.forEach((st, i) => {
     const c = arr.at(Math.floor(i / PER_CHEST)), s = slotIcon(i % PER_CHEST);
     const x = c.x + s.x, y = c.y + s.y;
-    if (st.count > 1) quad([x + 16 - (NUM_W - 1), y + 16 - 7, NUM_W, NUM_H], TEXT_Z, [...numberUV(st.count), NUM_W, NUM_H], panel);
+    if (st.count > 1) quad([x + 16 - (NUM_W - 1), y + 16 - 7, NUM_W, NUM_H], COUNT_Z, [...numberUV(st.count), NUM_W, NUM_H], panel);
     const icon = iconOf(st.item);
     if (!icon) return;
     if ('colour' in icon) { quad([x + 2, y + 2, 12, 12], ICON_Z, [...colourUV(icon.colour, titleCount), COLOUR_SIZE, COLOUR_SIZE], panel); return; }
-    const list = icons.get(icon.texture) ?? [];
-    for (const [ix, iy, iw, ih] of iconRects(st.item)) quad([x + ix, y + iy, iw, ih], ICON_Z, [ix, iy, iw, ih], list);
-    icons.set(icon.texture, list);
+    if ('texture' in icon) { quad([x, y, 16, 16], ICON_Z, [0, 0, 16, 16], iconList(icon.texture)); return; }
+    // 3D: boxes scaled to the icon cube, rotated about the icon's centre; one cube per shown face,
+    // filed under that face's texture.
+    const k = (ICON_EDGE * SCALE) / 16, cy = r4(y0 + H - (y + 8) * SCALE);
+    const copies = /** @type {[number, number, number[]][]} */ ([[-W / 2 + (x + 8) * SCALE, -CUBE_Z, ICON_ROT_FRONT], [W / 2 - (x + 8) * SCALE, CUBE_Z, ICON_ROT_BACK]]);
+    for (const [cx, cz, rotation] of copies) {
+      const pivot = [r4(cx), cy, r4(cz)];
+      for (const b of icon.boxes) {
+        // The back copy is the front turned 180° about the vertical, so it uses the same box.
+        const origin = [r4(cx + (b[0] - 8) * k), r4(cy + (b[1] - 8) * k), r4(cz + (b[2] - 8) * k)];
+        const size = [r4((b[3] - b[0]) * k), r4((b[4] - b[1]) * k), r4((b[5] - b[2]) * k)];
+        for (const f of ICON_SHOWN) {
+          const [u, v, uw, uh] = faceUV(b, f);
+          iconList(icon.faces[f]).push({ origin, size, pivot, rotation, uv: { [f]: { uv: [u, v], uv_size: [uw, uh] } } });
+        }
+      }
+    }
   });
   /** @type {{ min: [number, number, number], max: [number, number, number] }} */
   const bounds = { min: [-W / 2, y0, -1], max: [W / 2, y0 + H, 1] };

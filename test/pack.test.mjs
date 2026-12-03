@@ -65,7 +65,7 @@ test('layer bones and part_visibility', () => {
   assert.deepEqual(core.part_visibility[1], { layer_1: "query.is_name_any('hut', 'hut:1')" }, 'cores: current layer only');
   // core geometry only has the layers where that texture appears
   const top = JSON.parse(files['models/entity/ghost/hut/log_oak_top.geo.json']);
-  assert.deepEqual(top['minecraft:geometry'][0].bones.map(b => b.name), ['layer_2']); // log sits at (0,1,0)
+  assert.deepEqual(top['minecraft:geometry'][0].bones.map(b => b.name).filter(n => n.startsWith('layer_')), ['layer_2']); // log sits at (0,1,0)
 });
 
 test('visible bounds cover the tree', () => {
