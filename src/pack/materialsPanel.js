@@ -65,11 +65,11 @@ const COUNT_Z = (CUBE_Z + ICON_R) * ICON_FLATTEN + 0.2;
 /**
  * Inventory view (spin 45° about the vertical, tilt the top 35.26° towards the viewer) in Bedrock's
  * x-then-y-then-z order, for the front copy (viewer at −Z) and the back copy (turned 180°).
- * Straight on, this shows the up, north and west faces. Not checked in game yet: if icons show
- * their bottom, negate the first two angles of both.
+ * The first version, [-45, -35.264, 30] / [135, 35.264, 150], showed the bottom in game, so the
+ * first two angles are negated (the game turns X and Y the other way round from that derivation).
  */
-export const ICON_ROT_FRONT = [-45, -35.264, 30];
-export const ICON_ROT_BACK = [135, 35.264, 150];
+export const ICON_ROT_FRONT = [45, 35.264, 30];
+export const ICON_ROT_BACK = [-135, -35.264, 150];
 /** All six faces of an icon shape get their texture (seen from an angle, any side can show). */
 export const ICON_FACES_3D = /** @type {const} */ (['up', 'down', 'north', 'south', 'east', 'west']);
 
@@ -198,7 +198,11 @@ export function chestTitle(name, extra, k, chests) {
   return n + tail;
 }
 
-/** @typedef {[number, number, number, number, number, number]} Box6  x0, y0, z0, x1, y1, z1 in block units 0..16 */
+/**
+ * x0, y0, z0, x1, y1, z1 in block units 0..16, optionally with fixed texture parts [u, v, w, h] for
+ * the sides and the top/bottom (for blocks whose texture is a small model layout, like candles).
+ * @typedef {[number, number, number, number, number, number] | [number, number, number, number, number, number, { side: Rect, end: Rect }]} Box6
+ */
 
 /**
  * 3D icon shape for an item, as boxes in block units (front = −Z / north), or null when the item
@@ -217,12 +221,16 @@ export function iconBoxes(item, entry) {
   if (/fence$/.test(item)) return [[0, 0, 6, 4, 16, 10], [12, 0, 6, 16, 16, 10], [4, 12, 7, 12, 15, 9], [4, 6, 7, 12, 9, 9]];
   if (/_wall$/.test(item)) return [[4, 0, 4, 12, 16, 12], [0, 0, 5, 16, 13, 11]];
   if (/^(chest|trapped_chest|ender_chest)$/.test(item)) return [[1, 0, 1, 15, 14, 15]];
+  // Candle textures are a model layout (body 2×6 px at 0,8, top at 0,6, wick 1×1 at 0,5), not a
+  // picture: drawing the whole texture showed an empty slot. Shown bigger than in the world.
+  if (/(^|_)candle$/.test(item)) return [[6, 0, 6, 10, 12, 10, { side: [0, 8, 2, 6], end: [0, 6, 2, 2] }], [7.5, 12, 7.5, 8.5, 14, 8.5, { side: [0, 5, 1, 1], end: [0, 5, 1, 1] }]];
   if (/door$/.test(item) || /(^|_)bed$/.test(item)) return null;
   return blockShape(entry) === FULL ? [[0, 0, 0, 16, 16, 16]] : null;
 }
 
 /** Texture part [u, v, w, h] (16 px block texture) a box face shows, like the block in the world. @param {Box6} b @param {string} face */
-function faceUV([x0, y0, z0, x1, y1, z1], face) {
+function faceUV([x0, y0, z0, x1, y1, z1, fixed], face) {
+  if (fixed) return face === 'up' || face === 'down' ? fixed.end : fixed.side;
   if (face === 'up' || face === 'down') return [x0, z0, x1 - x0, z1 - z0];
   if (face === 'north' || face === 'south') return [x0, 16 - y1, x1 - x0, y1 - y0];
   return [z0, 16 - y1, z1 - z0, y1 - y0];

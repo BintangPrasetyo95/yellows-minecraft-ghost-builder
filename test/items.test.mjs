@@ -156,6 +156,17 @@ test('panel cubes: above y0, icons on their slot, front and mirrored back, count
   assert.equal(iconBoxes('red_bed', e('bed')), null);
   assert.equal(iconBoxes('torch', e('torch')), null);
   assert.equal(iconBoxes('glass_pane', e('glass_pane')), null);
+  // candles: their texture is a model layout, so the icon cuts the body/top/wick parts out of it (bug: blank slot)
+  const candle = iconBoxes('green_candle', e('green_candle', { candles: 0 }));
+  assert.equal(candle.length, 2);
+  assert.deepEqual(candle[0][6], { side: [0, 8, 2, 6], end: [0, 6, 2, 2] });
+  const cc = panelCubes({ stacks: [{ item: 'green_candle', count: 2 }], mode: 'side', titles: [0] }, 100, 1,
+    item => ({ boxes: iconBoxes(item, e(item)), faces: Object.fromEntries(['up', 'down', 'north', 'south', 'east', 'west'].map(f => [f, 'textures/blocks/candles/green_candle'])) }));
+  const parts = cc.icons.get('textures/blocks/candles/green_candle');
+  assert.ok(parts.some(q => q.uv.north && q.uv.north.uv[0] === 0 && q.uv.north.uv[1] === 8 && q.uv.north.uv_size[0] === 2));
+  assert.ok(parts.some(q => q.uv.up && q.uv.up.uv[1] === 6));
+  // icons are turned to show their top (the first version showed the bottom in game)
+  assert.ok(ICON_ROT_FRONT[0] > 0 && ICON_ROT_BACK[0] < 0);
   // flat picture for non-cube items
   const flat = panelCubes({ stacks: [{ item: 'torch', count: 3 }], mode: 'side', titles: [0] }, 100, 1, () => ({ texture: 'textures/blocks/torch_on' }));
   assert.equal(flat.icons.get('textures/blocks/torch_on').length, 2);
