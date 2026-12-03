@@ -7,7 +7,7 @@ import vanillaGeometry from '../data/vanillaArmorStandGeometry.js';
 import { renderController } from './renderControllers.js';
 import { armorStandEntity, CORE_MATERIAL, SHELL_MATERIAL } from './armorStandEntity.js';
 import { manifest } from './manifest.js';
-import { tintTest, TINT_TEST_MATERIALS } from './tintTest.js';
+import { tintColor, TINT_MATERIAL, TINT_VANILLA_MATERIAL } from './tint.js';
 import { serializeProject, PROJECT_PATH } from './project.js';
 import { nameProblem, textureSlug, isNameAny, allNames, POSE } from './names.js';
 import { materials, materialsText, itemBlocks, itemLabel } from '../blocks/items.js';
@@ -220,11 +220,14 @@ export function buildPack(project) {
       geometry[geoKey] = geoId;
       const geo = coreGeometry(geoId, core.layers, allBounds);
       const extra = iconBones.get(core.texture) ?? [];
+      const tint = tintColor(core.texture);
       geo['minecraft:geometry'][0].bones.push(...extra);
       files[`models/entity/ghost/${b.name}/${slug}.geo.json`] = json(geo);
       const ctrl = `controller.render.ghost.${b.name}.${slug}`;
       rc[ctrl] = renderController({
-        building: b.name, geometryKey: geoKey, textureKey: texKey, materialKey: CORE_MATERIAL, bones: boneNames(geo), poseFrom,
+        // Biome-tinted textures (leaves, grass…) are grey in the files: colour them (S9).
+        building: b.name, geometryKey: geoKey, textureKey: texKey, bones: boneNames(geo), poseFrom,
+        ...(tint ? { materialKey: TINT_MATERIAL, color: tint } : { materialKey: CORE_MATERIAL }),
         extraBones: Object.fromEntries(extra.map(bone => [bone.name, iconConds[bone.name]])),
       });
       controllers.push({ [ctrl]: extra.length ? isNameAny([...allNames(b.name, model.layerCount), listName]) : shown });
@@ -264,13 +267,6 @@ export function buildPack(project) {
 
   files['manifest.json'] = JSON.stringify(manifest(project.pack, names), null, 2);
   files['pack_icon.png'] = buildPackIcon();
-  // In-game test S9: ways to colour grey (biome-tinted) leaves; names tint_none/overlay/horse/leather.
-  const tt = tintTest();
-  Object.assign(files, tt.files);
-  Object.assign(textures, tt.textures);
-  Object.assign(geometry, tt.geometry);
-  controllers.push(...tt.controllers);
-
   /** @type {Record<string, string>} */
   const animations = {};
   if (iconBoneNames.size) {
@@ -280,7 +276,7 @@ export function buildPack(project) {
     }, null, 1);
     animations.ghost_flat_icons = ICON_ANIMATION;
   }
-  files['entity/armor_stand.entity.json'] = JSON.stringify(armorStandEntity({ textures, geometry, controllers, animations, materials: TINT_TEST_MATERIALS }), null, 1);
+  files['entity/armor_stand.entity.json'] = JSON.stringify(armorStandEntity({ textures, geometry, controllers, animations, materials: { [TINT_MATERIAL]: TINT_VANILLA_MATERIAL } }), null, 1);
   files[PROJECT_PATH] = serializeProject(project);
   return { files, models, warnings };
 }

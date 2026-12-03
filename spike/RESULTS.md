@@ -87,13 +87,14 @@ Results (2026-12-03): user wants **every block to have a core** and **keep the i
 The ghost vanished when the armor stand left the screen. The game culls the entity with the visible bounds of its **default** geometry (vanilla geometry.armor_stand: 1.5 blocks) and ignores the bounds of render-controller geometries.
 **Decision (confirmed in game):** the pack ships the vanilla stand model as `geometry.armor_stand.ghost` (bones unchanged) with visible bounds covering the biggest building, set as the entity's default geometry.
 
-## S9: Grey leaves (pending, built into the generated pack, 2026-12-03)
+## S9: Grey leaves ✅ (built into the generated pack, 2026-12-03)
 Leaves, grass tops, vines, ferns and lily pads are greyscale textures that the game colours by biome; entities get no biome colour, so the ghost's cores (and chest icons) are grey. Colours come from `src/data/tints.js` (plains). Shipping pre-coloured copies of the vanilla textures is not allowed (no Mojang images in the pack).
 Vanilla check (bedrock-samples v1.26.60.5): no `*_change_color` material is used by any vanilla entity; horse armour uses material `horse_leather_armor` + render controller `color`; leather armour uses `armor_leather`; `overlay_color` is used by several vanilla controllers.
-A stand named one of these shows an oak leaves cube and a grass top cube 2–3 blocks to the viewer's right (`src/pack/tintTest.js`):
+A stand named one of these showed an oak leaves cube and a grass top cube beside it (test code removed after the decision):
 - `tint_none`: as now (grey), for comparison
 - `tint_overlay`: `entity_alphatest` + `overlay_color` (plains colour, alpha 0.5): a blend, may look washed out
 - `tint_horse`: material `horse_leather_armor` + `color` (multiply)
 - `tint_leather`: material `armor_leather` + `color` (multiply)
 Checks: which looks most like real leaves/grass; do the leaves keep their see-through holes (the multiply materials may treat alpha as a colour mask and fill them); any content-log error; the rest of the ghost and the unnamed stand still look normal.
-Results: pending.
+Results (2026-12-03): user picked **`tint_horse`** (looks best).
+**Decision:** every core controller whose texture is biome-tinted (per `tints.js`) uses material `horse_leather_armor` (entity key `ghost_tint`) with render controller `color` = the plains colour (`src/pack/tint.js`). Chest icons use the same controllers, so they are coloured too.

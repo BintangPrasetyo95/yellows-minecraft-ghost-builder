@@ -15,15 +15,17 @@ import { isNameAny, POSE } from './names.js';
  * @param {boolean} [p.showBelow]  also show layer n-1 when the stand is named "<building>:<n>"
  *   (used for shells, so the layer below shows faintly, without its cores)
  * @param {Record<string, string>} [p.extraBones]  other bones → Molang condition (e.g. the list icons)
+ * @param {{ r: string, g: string, b: string, a: string }} [p.color]  colour multiplied in (with a colour material)
  * @param {number[]} [p.poseFrom]  per layer n (index n-1): first armor stand pose that shows it under the
  *   plain building name. Poses 0 and 1 show every layer; poses 2–12 build the ghost up step by step.
  */
-export function renderController({ building, geometryKey, textureKey, materialKey, bones, ignoreLighting, showBelow, layerCount, extraBones = {}, poseFrom }) {
+export function renderController({ building, geometryKey, textureKey, materialKey, bones, ignoreLighting, showBelow, layerCount, extraBones = {}, poseFrom, color }) {
   return {
     geometry: `Geometry.${geometryKey}`,
     materials: [{ '*': `Material.${materialKey}` }],
     textures: [`Texture.${textureKey}`],
     ...(ignoreLighting ? { ignore_lighting: true } : {}),
+    ...(color ? { color } : {}),
     part_visibility: [
       { '*': false },
       ...bones.filter(b => !(b in extraBones)).map(b => {
