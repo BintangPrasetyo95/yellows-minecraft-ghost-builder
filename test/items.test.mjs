@@ -126,12 +126,13 @@ test('panel cubes: above y0, icons on their slot, front and mirrored back, count
   assert.ok(stacked.bounds.max[1] - 100 > 3 * CHEST_H * SCALE - 1, 'three chests on top of each other');
   assert.ok(stacked.bounds.max[0] - stacked.bounds.min[0] < CHEST_W * SCALE + 1e-3);
   // 3D icon: boxes scaled into the icon, rotated about its centre, only the shown faces, filed per face texture
-  const faces = { up: 'textures/blocks/t_up', north: 'textures/blocks/t_n', west: 'textures/blocks/t_w' };
+  const faces = { up: 'textures/blocks/t_up', down: 'textures/blocks/t_d', north: 'textures/blocks/t_n', south: 'textures/blocks/t_s', east: 'textures/blocks/t_e', west: 'textures/blocks/t_w' };
   const cube = panelCubes({ stacks: [{ item: 'oak_stairs', count: 5 }], mode: 'side', titles: [0] }, 100, 1,
     item => ({ boxes: iconBoxes(item, e(item)), faces }));
   const ups = cube.icons.get('textures/blocks/t_up');
   assert.equal(ups.length, 2 * 2, 'two boxes × front/back');
   assert.deepEqual(Object.keys(cube.icons.get('textures/blocks/t_n')[0].uv), ['north']);
+  for (const t of Object.values(faces)) assert.equal(cube.icons.get(t).length, 4, `all 6 sides textured: ${t}`);
   const [fu, , bu] = ups;
   assert.deepEqual(fu.rotation, ICON_ROT_FRONT);
   assert.deepEqual(bu.rotation, ICON_ROT_BACK);

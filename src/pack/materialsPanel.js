@@ -65,13 +65,13 @@ const COUNT_Z = (CUBE_Z + ICON_R) * ICON_FLATTEN + 0.2;
 /**
  * Inventory view (spin 45° about the vertical, tilt the top 35.26° towards the viewer) in Bedrock's
  * x-then-y-then-z order, for the front copy (viewer at −Z) and the back copy (turned 180°).
- * From either side this shows the up, north and west faces. Not checked in game yet: if icons show
+ * Straight on, this shows the up, north and west faces. Not checked in game yet: if icons show
  * their bottom, negate the first two angles of both.
  */
 export const ICON_ROT_FRONT = [-45, -35.264, 30];
 export const ICON_ROT_BACK = [135, 35.264, 150];
-/** Faces of an icon shape that face the viewer (see ICON_ROT_*). */
-export const ICON_SHOWN = /** @type {const} */ (['up', 'north', 'west']);
+/** All six faces of an icon shape get their texture (seen from an angle, any side can show). */
+export const ICON_FACES_3D = /** @type {const} */ (['up', 'down', 'north', 'south', 'east', 'west']);
 
 // Texture atlas: frame, then number cells, then title rows, then colour cells.
 const NUM_W = 12, NUM_H = 8, NUM_PER_ROW = Math.floor(CHEST_W / NUM_W);
@@ -240,7 +240,7 @@ const r4 = v => Math.round(v * 1e4) / 1e4;
 
 /**
  * How an item's icon is drawn: a flat picture, a 3D shape (texture per shown face), or a colour square.
- * @typedef {{ texture: string } | { boxes: Box6[], faces: Record<typeof ICON_SHOWN[number], string> } | { colour: number }} Icon
+ * @typedef {{ texture: string } | { boxes: Box6[], faces: Record<typeof ICON_FACES_3D[number], string> } | { colour: number }} Icon
  */
 
 /**
@@ -284,7 +284,7 @@ export function panelCubes(spec, y0, titleCount, iconOf) {
     if (!icon) return;
     if ('colour' in icon) { quad([x + 2, y + 2, 12, 12], ICON_Z, [...colourUV(icon.colour, titleCount), COLOUR_SIZE, COLOUR_SIZE], panel); return; }
     if ('texture' in icon) { quad([x, y, 16, 16], ICON_Z, [0, 0, 16, 16], iconList(icon.texture)); return; }
-    // 3D: boxes scaled to the icon cube, rotated about the icon's centre; one cube per shown face,
+    // 3D: boxes scaled to the icon cube, rotated about the icon's centre; one cube per face,
     // filed under that face's texture.
     const k = (ICON_EDGE * SCALE) / 16, cy = r4(y0 + H - (y + 8) * SCALE);
     const copies = /** @type {[number, number, number[]][]} */ ([[-W / 2 + (x + 8) * SCALE, -CUBE_Z, ICON_ROT_FRONT], [W / 2 - (x + 8) * SCALE, CUBE_Z, ICON_ROT_BACK]]);
@@ -294,7 +294,7 @@ export function panelCubes(spec, y0, titleCount, iconOf) {
         // The back copy is the front turned 180° about the vertical, so it uses the same box.
         const origin = [r4(cx + (b[0] - 8) * k), r4(cy + (b[1] - 8) * k), r4(cz + (b[2] - 8) * k)];
         const size = [r4((b[3] - b[0]) * k), r4((b[4] - b[1]) * k), r4((b[5] - b[2]) * k)];
-        for (const f of ICON_SHOWN) {
+        for (const f of ICON_FACES_3D) {
           const [u, v, uw, uh] = faceUV(b, f);
           iconList(icon.faces[f]).push({ origin, size, pivot, rotation, uv: { [f]: { uv: [u, v], uv_size: [uw, uh] } } });
         }
