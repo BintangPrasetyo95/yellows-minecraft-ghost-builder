@@ -1,0 +1,22 @@
+// @ts-check
+// Vanilla armor stand client entity + ghost additions. Vanilla fields are kept untouched.
+import vanilla from '../data/vanillaArmorStand.js';
+
+export const CORE_MATERIAL = 'ghost_core';
+export const SHELL_MATERIAL = 'ghost_shell';
+
+/**
+ * @param {object} add
+ * @param {Record<string, string>} add.textures      key → texture path
+ * @param {Record<string, string>} add.geometry      key → geometry identifier
+ * @param {Record<string, string>[]} add.controllers [{ "controller.render.ghost.x": "<molang>" }]
+ */
+export function armorStandEntity({ textures, geometry, controllers }) {
+  const entity = JSON.parse(JSON.stringify(vanilla));
+  const d = entity['minecraft:client_entity'].description;
+  Object.assign(d.materials, { [CORE_MATERIAL]: 'entity_alphatest', [SHELL_MATERIAL]: 'entity_alphablend' });
+  Object.assign(d.textures, textures);
+  Object.assign(d.geometry, geometry);
+  d.render_controllers.push(...controllers);
+  return entity;
+}

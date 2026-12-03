@@ -23,11 +23,30 @@
   </header>
   <main>
     <p id="status" class="status">Loading…</p>
+    <div class="bar">
+      <label class="field">Pack name <input id="pack-name" maxlength="40" autocomplete="off"></label>
+      <span id="pack-version" class="muted"></span>
+      <label class="btn secondary">Open existing pack…<input type="file" id="open-pack" accept=".mcpack,.zip" hidden></label>
+    </div>
     <label class="drop" id="drop">
       <input type="file" id="files" accept=".mcstructure" multiple hidden>
       <span>Drop <code>.mcstructure</code> files here or tap to choose</span>
     </label>
     <div id="cards"></div>
+    <div class="bar">
+      <button id="download" class="btn" disabled>Download .mcpack</button>
+      <span id="download-note" class="muted"></span>
+    </div>
+    <details class="howto" open>
+      <summary>How to use it in game</summary>
+      <ol>
+        <li>Open the downloaded <code>.mcpack</code>; Minecraft imports it. Turn it on under the world's <b>Resource Packs</b>. Use only one Ghost Builder pack at a time.</li>
+        <li>Place an armor stand where the build should go. The build turns with the stand.</li>
+        <li>Rename the stand with an anvil (or a name tag): <code>name</code> shows the whole build, <code>name:3</code> shows only layer 3 (layer 1 is the bottom).</li>
+        <li>Place real blocks inside the ghost; a placed block hides its ghost.</li>
+        <li>To add a building later: <b>Open existing pack</b>, add the structure, download again. The new version replaces the old pack.</li>
+      </ol>
+    </details>
   </main>
   <script>
     // If the module never starts (files missing / very old browser), say so instead of showing a blank page.
