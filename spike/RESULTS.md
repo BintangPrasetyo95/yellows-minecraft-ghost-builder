@@ -113,3 +113,9 @@ Vanilla ships pre-coloured "carried" versions of the tinted textures for invento
 **Decision:** the pack's entity textures for these cores point at the carried paths (`src/pack/carried.js`); plain `entity_alphatest`, no colour. Vanilla paths only, no image copied. Double plants have no carried halves and stay grey.
 Checks: leaves, grass tops/sides, ferns, vines, lily pads green in the ghost and in the chest icons; leaves keep their holes.
 Results: pending.
+
+## S10: Held items instead of names (pending, 2026-12-03)
+User request: an armor stand holding an **egg** shows the build, holding a **chicken feather** shows the materials UI. User decisions: items show the pack's **first** building only (items can't say which building); the names (`house`, `house:3`, `house:list`) keep working for every building.
+Query: `query.is_item_name_any('slot.weapon.mainhand' | 'slot.weapon.offhand', 'minecraft:egg')`, the same form the vanilla armor stand uses for the heavy core (`armor_stand.animation_controllers.json`, bedrock-samples v1.26.60.5). Egg = alias of the name `<first>`, feather = alias of `<first>:list`, so poses work the same (egg + pose 1 = ghost + chests, poses 2–12 = steps; feather + pose 3 = names list, other poses = stacked chests).
+Checks: egg in the stand's main hand and in its off hand shows the ghost; feather shows the chests; empty hand shows nothing; poses with the item behave like the names; a named second building still works; holding an egg while named another building shows both (known, accepted).
+Results: pending.

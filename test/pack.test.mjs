@@ -5,7 +5,9 @@ import zlib from 'node:zlib';
 import { buildPack, bumpVersion } from '../src/pack/build.js';
 import { validatePack } from '../src/pack/validate.js';
 import { newProject, serializeProject, parseProject, ProjectError, PROJECT_PATH } from '../src/pack/project.js';
-import { nameProblem, nameFromFile, textureSlug } from '../src/pack/names.js';
+import { nameProblem, nameFromFile, textureSlug, holds } from '../src/pack/names.js';
+// The pack's first building also shows when the stand holds an egg (ghost) or a feather (materials).
+const EGG = holds('minecraft:egg'), FEATHER = holds('minecraft:feather');
 import { encodePng } from '../src/pack/png.js';
 import { buildAtlas } from '../src/pack/atlas.js';
 import { parseStructure } from '../src/structure/parse.js';
@@ -47,7 +49,7 @@ test('entity keeps vanilla and adds name-gated controllers', () => {
   assert.equal(d.geometry.default, 'geometry.armor_stand.ghost', 'vanilla stand model copied with bigger bounds');
   assert.equal(d.materials.ghost_shell, 'entity_alphablend');
   const shell = d.render_controllers.find(r => typeof r === 'object' && r['controller.render.ghost.hut.shell']);
-  assert.equal(shell['controller.render.ghost.hut.shell'], "query.is_name_any('hut', 'hut:1', 'hut:2')");
+  assert.equal(shell['controller.render.ghost.hut.shell'], `(query.is_name_any('hut', 'hut:1', 'hut:2') || ${EGG})`);
 });
 
 test('layer bones and part_visibility', () => {
@@ -58,11 +60,11 @@ test('layer bones and part_visibility', () => {
   assert.equal(rc.ignore_lighting, true);
   assert.deepEqual(rc.part_visibility, [
     { '*': false },
-    { layer_1: "query.is_name_any('hut', 'hut:1', 'hut:2')" }, // shell also shows under layer 2
-    { layer_2: "query.is_name_any('hut:2') || (query.is_name_any('hut') && (variable.armor_stand.pose_index <= 1 || variable.armor_stand.pose_index >= 7))" }, // builds up with the pose
+    { layer_1: `(query.is_name_any('hut', 'hut:1', 'hut:2') || ${EGG})` }, // shell also shows under layer 2
+    { layer_2: `query.is_name_any('hut:2') || ((query.is_name_any('hut') || ${EGG}) && (variable.armor_stand.pose_index <= 1 || variable.armor_stand.pose_index >= 7))` }, // builds up with the pose
   ]);
   const core = JSON.parse(files['render_controllers/ghost_hut.render_controllers.json']).render_controllers['controller.render.ghost.hut.planks_oak'];
-  assert.deepEqual(core.part_visibility[1], { layer_1: "query.is_name_any('hut', 'hut:1')" }, 'cores: current layer only');
+  assert.deepEqual(core.part_visibility[1], { layer_1: `(query.is_name_any('hut', 'hut:1') || ${EGG})` }, 'cores: current layer only');
   // core geometry only has the layers where that texture appears
   const top = JSON.parse(files['models/entity/ghost/hut/log_oak_top.geo.json']);
   assert.deepEqual(top['minecraft:geometry'][0].bones.map(b => b.name).filter(n => n.startsWith('layer_')), ['layer_2']); // log sits at (0,1,0)
@@ -177,4 +179,27 @@ test('leaves and grass use vanilla pre-coloured carried textures (grey/pink leav
   assert.equal(d.materials.ghost_tint, undefined);
   assert.ok(!files['render_controllers/ghost_tint_test.render_controllers.json']);
   assert.equal(nameProblem('tint_a'), null);
+});
+
+test('held items: egg/feather show the first building only; manifest credits the author', () => {
+  const { files } = buildPack(project([{ name: 'hut', anchor: 'centre', structure: small() }, { name: 'barn', anchor: 'centre', structure: small() }]));
+  assert.deepEqual(validatePack(files), []);
+  const d = JSON.parse(files['entity/armor_stand.entity.json'])['minecraft:client_entity'].description;
+  const cond = name => Object.values(d.render_controllers.find(r => typeof r === 'object' && r[name]))[0];
+  assert.match(cond('controller.render.ghost.hut.shell'), /minecraft:egg/);
+  assert.doesNotMatch(cond('controller.render.ghost.barn.shell'), /minecraft:egg|minecraft:feather/);
+  assert.match(cond('controller.render.ghost.hut.list'), /minecraft:feather/);
+  assert.equal(EGG, "(query.is_item_name_any('slot.weapon.mainhand', 'minecraft:egg') || query.is_item_name_any('slot.weapon.offhand', 'minecraft:egg'))");
+  const m = JSON.parse(files['manifest.json']);
+  assert.match(m.header.description, /Made by bintangprasetyo95/);
+  assert.match(m.header.description, /egg to show "hut"/);
+  assert.match(m.header.description, /hut, barn/);
+});
+
+test('pack icon is the project star (PNG) and the default pack name', () => {
+  const { files } = buildPack(project([{ name: 'hut', anchor: 'centre', structure: small() }]));
+  const icon = files['pack_icon.png'];
+  assert.deepEqual([...icon.slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(new DataView(icon.buffer, icon.byteOffset).getUint32(16), 256); // width
+  assert.equal(newProject().pack.name, "Yellow's Minecraft Ghost Builder");
 });

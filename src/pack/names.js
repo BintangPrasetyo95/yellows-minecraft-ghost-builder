@@ -36,6 +36,27 @@ export function isNameAny(names) {
   return `query.is_name_any(${names.map(n => `'${n}'`).join(', ')})`;
 }
 
+/** Items that show the pack's first building without naming the stand: egg = ghost, feather = materials. */
+export const BUILD_ITEM = 'minecraft:egg';
+export const LIST_ITEM = 'minecraft:feather';
+
+/**
+ * Molang: the stand holds this item in either hand (same query the vanilla armor stand uses for
+ * the heavy core). @param {string} item e.g. "minecraft:egg"
+ */
+export function holds(item) {
+  return `(query.is_item_name_any('slot.weapon.mainhand', '${item}') || query.is_item_name_any('slot.weapon.offhand', '${item}'))`;
+}
+
+/**
+ * Like isNameAny, but a name can also have an alias condition (e.g. "house" ↔ holding an egg).
+ * @param {string[]} names @param {Record<string, string>} [aliases] name → Molang condition
+ */
+export function whenNamed(names, aliases = {}) {
+  const extra = names.filter(n => aliases[n]).map(n => aliases[n]);
+  return extra.length ? `(${[isNameAny(names), ...extra].join(' || ')})` : isNameAny(names);
+}
+
 /** Every name that shows something of a building with `layerCount` layers. */
 export function allNames(/** @type {string} */ building, /** @type {number} */ layerCount) {
   return [building, ...Array.from({ length: layerCount }, (_, i) => `${building}:${i + 1}`)];

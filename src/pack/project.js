@@ -18,8 +18,11 @@ export class ProjectError extends Error {
   constructor(message) { super(message); this.name = 'ProjectError'; }
 }
 
+/** Default name of a new pack. */
+export const DEFAULT_PACK_NAME = "Yellow's Minecraft Ghost Builder";
+
 /** New empty project with fresh UUIDs. @param {string} [name] @returns {Project} */
-export function newProject(name = 'Ghost Builder') {
+export function newProject(name = DEFAULT_PACK_NAME) {
   return { pack: { name, headerUuid: crypto.randomUUID(), moduleUuid: crypto.randomUUID(), version: [1, 0, 0] }, buildings: [] };
 }
 

@@ -1,4 +1,5 @@
 // @ts-check
+import PACK_ICON from '../data/packIcon.js';
 // Shell colour atlas: one 16×16 cell per colour, translucent fill + darker frame edge
 // (the look picked in spikes S2b/S2c). Our own image, no Mojang art.
 import { encodePng } from './png.js';
@@ -31,15 +32,7 @@ export function buildAtlas(colours) {
   return { png, width, height, uv: i => [(i % cols) * CELL, Math.floor(i / cols) * CELL] };
 }
 
-/** Pack icon: a 2×2 stack of ghost blocks on transparent, in the app's yellow. */
+/** pack_icon.png: the project icon (src/icon.svg, pre-rendered in src/data/packIcon.js). @returns {Uint8Array} */
 export function buildPackIcon() {
-  const S = 64, cell = 28, gap = 4, off = 2;
-  return encodePng(S, S, (x, y) => {
-    const cx = x - off, cy = y - off;
-    if (cx < 0 || cy < 0 || cx >= 2 * cell + gap || cy >= 2 * cell + gap) return [0, 0, 0, 0];
-    const lx = cx % (cell + gap), ly = cy % (cell + gap);
-    if (lx >= cell || ly >= cell) return [0, 0, 0, 0];
-    const edge = lx < 2 || ly < 2 || lx >= cell - 2 || ly >= cell - 2;
-    return edge ? [140, 104, 14, 255] : [233, 183, 46, 150];
-  });
+  return Uint8Array.from(atob(PACK_ICON), ch => ch.charCodeAt(0));
 }

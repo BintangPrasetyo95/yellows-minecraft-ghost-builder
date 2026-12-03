@@ -1,7 +1,7 @@
 // @ts-check
 // Render controllers: one per geometry. part_visibility shows layer n when the stand is named
 // "<building>" (all layers) or "<building>:<n>" (that layer only).
-import { isNameAny, POSE } from './names.js';
+import { whenNamed, POSE } from './names.js';
 
 /**
  * @param {object} p
@@ -16,10 +16,11 @@ import { isNameAny, POSE } from './names.js';
  *   (used for shells, so the layer below shows faintly, without its cores)
  * @param {Record<string, string>} [p.extraBones]  other bones → Molang condition (e.g. the list icons)
  * @param {{ r: string, g: string, b: string, a: string }} [p.color]  colour multiplied in (with a colour material)
+ * @param {Record<string, string>} [p.aliases]  name → extra Molang condition (held items, see names.js)
  * @param {number[]} [p.poseFrom]  per layer n (index n-1): first armor stand pose that shows it under the
  *   plain building name. Poses 0 and 1 show every layer; poses 2–12 build the ghost up step by step.
  */
-export function renderController({ building, geometryKey, textureKey, materialKey, bones, ignoreLighting, showBelow, layerCount, extraBones = {}, poseFrom, color }) {
+export function renderController({ building, geometryKey, textureKey, materialKey, bones, ignoreLighting, showBelow, layerCount, extraBones = {}, poseFrom, color, aliases = {} }) {
   return {
     geometry: `Geometry.${geometryKey}`,
     materials: [{ '*': `Material.${materialKey}` }],
@@ -33,8 +34,8 @@ export function renderController({ building, geometryKey, textureKey, materialKe
         const names = [`${building}:${n}`];
         if (showBelow && (layerCount === undefined || n < layerCount)) names.push(`${building}:${n + 1}`);
         const from = poseFrom?.[n - 1] ?? 2;
-        if (from <= 2) return { [b]: isNameAny([building, ...names]) };
-        return { [b]: `${isNameAny(names)} || (${isNameAny([building])} && (${POSE} <= 1 || ${POSE} >= ${from}))` };
+        if (from <= 2) return { [b]: whenNamed([building, ...names], aliases) };
+        return { [b]: `${whenNamed(names, aliases)} || (${whenNamed([building], aliases)} && (${POSE} <= 1 || ${POSE} >= ${from}))` };
       }),
       ...Object.entries(extraBones).map(([b, cond]) => ({ [b]: cond })),
     ],

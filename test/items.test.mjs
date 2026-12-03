@@ -5,6 +5,8 @@ import { blockItem, stackText, stackSize, materials, materialsText, itemLabel, i
 import { chestStacks, chestCount, arrangeChests, renderPanelTexture, panelCubes, chestTitle, nameRow, ROW_CHARS, slotIcon, iconBoxes, ICON_ROT_FRONT, ICON_ROT_BACK, ICON_FLATTEN, FONT, PER_CHEST, SCALE, CHEST_W, CHEST_H } from '../src/pack/materialsPanel.js';
 import { buildGhost } from '../src/mesh/build.js';
 import { buildPack, PANEL_Y, poseSteps, POSE_STEPS, ICON_ANIMATION } from '../src/pack/build.js';
+import { holds } from '../src/pack/names.js';
+const EGG = holds('minecraft:egg'), FEATHER = holds('minecraft:feather');
 import { validatePack } from '../src/pack/validate.js';
 import { newProject } from '../src/pack/project.js';
 import { parseStructure } from '../src/structure/parse.js';
@@ -226,15 +228,16 @@ test('pack: chest panels above the stand head, by name and pose; icons cost no c
   assert.ok(files['textures/ghost/tree_list.png']);
   const d = JSON.parse(files['entity/armor_stand.entity.json'])['minecraft:client_entity'].description;
   const list = d.render_controllers.find(r => typeof r === 'object' && r['controller.render.ghost.tree.list']);
-  assert.equal(list['controller.render.ghost.tree.list'], "query.is_name_any('tree', 'tree:list')");
+  assert.equal(list['controller.render.ghost.tree.list'], `(query.is_name_any('tree', 'tree:list') || ${EGG} || ${FEATHER})`);
   const rcs = JSON.parse(files['render_controllers/ghost_tree.render_controllers.json']).render_controllers;
   const P = 'variable.armor_stand.pose_index';
   const vis = Object.assign({}, ...rcs['controller.render.ghost.tree.list'].part_visibility);
-  assert.equal(vis.list_full, `(query.is_name_any('tree:list') && ${P} == 0) || (query.is_name_any('tree') && ${P} == 1)`);
-  assert.equal(vis.list_full_v, `query.is_name_any('tree:list') && ${P} != 0 && ${P} != 3`);
-  assert.equal(vis.list_names, `query.is_name_any('tree:list') && ${P} == 3`);
-  assert.equal(vis.list_step_1, `query.is_name_any('tree') && ${P} == 2`);
-  assert.equal(vis.list_step_11, `query.is_name_any('tree') && ${P} == 12`);
+  const TREE = `(query.is_name_any('tree') || ${EGG})`, LIST = `(query.is_name_any('tree:list') || ${FEATHER})`;
+  assert.equal(vis.list_full, `(${LIST} && ${P} == 0) || (${TREE} && ${P} == 1)`);
+  assert.equal(vis.list_full_v, `${LIST} && ${P} != 0 && ${P} != 3`);
+  assert.equal(vis.list_names, `${LIST} && ${P} == 3`);
+  assert.equal(vis.list_step_1, `${TREE} && ${P} == 2`);
+  assert.equal(vis.list_step_11, `${TREE} && ${P} == 12`);
   // panel bottom just above the stand's head, whatever the build's height
   const model = buildGhost(tree);
   const geo = JSON.parse(files['models/entity/ghost/tree/list.geo.json'])['minecraft:geometry'][0];
@@ -267,6 +270,6 @@ test('pack: chest panels above the stand head, by name and pose; icons cost no c
   assert.ok(d.scripts.animate.includes('ghost_flat_icons') && d.scripts.animate.includes('controller.pose'));
   // layers build up with the pose under the plain name
   const shell = Object.assign({}, ...rcs['controller.render.ghost.tree.shell'].part_visibility);
-  assert.equal(shell.layer_1, "query.is_name_any('tree', 'tree:1', 'tree:2')");
-  assert.equal(shell[`layer_${model.layerCount}`], `query.is_name_any('tree:${model.layerCount}') || (query.is_name_any('tree') && (${P} <= 1 || ${P} >= 12))`);
+  assert.equal(shell.layer_1, `(query.is_name_any('tree', 'tree:1', 'tree:2') || ${EGG})`);
+  assert.equal(shell[`layer_${model.layerCount}`], `query.is_name_any('tree:${model.layerCount}') || (${TREE} && (${P} <= 1 || ${P} >= 12))`);
 });

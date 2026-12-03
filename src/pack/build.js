@@ -9,7 +9,7 @@ import { armorStandEntity, CORE_MATERIAL, SHELL_MATERIAL } from './armorStandEnt
 import { manifest } from './manifest.js';
 import { carriedTexture } from './carried.js';
 import { serializeProject, PROJECT_PATH } from './project.js';
-import { nameProblem, textureSlug, isNameAny, allNames, POSE } from './names.js';
+import { nameProblem, textureSlug, whenNamed, holds, allNames, POSE, BUILD_ITEM, LIST_ITEM } from './names.js';
 import { materials, materialsText, itemBlocks, itemLabel } from '../blocks/items.js';
 import { blockTextures } from '../blocks/textures.js';
 import { chestStacks, chestCount, chestTitle, nameRow, renderPanelTexture, panelCubes, iconBoxes, ICON_FACES_3D, ICON_FLATTEN } from './materialsPanel.js';
@@ -104,6 +104,8 @@ export function buildPack(project) {
   const geometry = {};
   /** @type {Record<string, string>[]} */
   const controllers = [];
+  /** Building shown by the held items (the first one with blocks). @type {string | null} */
+  let itemBuilding = null;
   /** Icon bone names (shared by every building), flattened by ICON_ANIMATION. */
   const iconBoneNames = new Set();
   const json = (/** @type {any} */ o) => JSON.stringify(o);
@@ -130,6 +132,11 @@ export function buildPack(project) {
     //   with the chests for the layers that step adds.
     // Icons ride in the core geometries (extra bones), so they cost no extra controllers.
     const listName = `${b.name}:list`;
+    // The pack's first building also shows without a name: egg in hand = "<b>", feather = "<b>:list".
+    /** @type {Record<string, string>} */
+    const aliases = itemBuilding === null ? { [b.name]: holds(BUILD_ITEM), [listName]: holds(LIST_ITEM) } : {};
+    if (itemBuilding === null) itemBuilding = b.name;
+    const named = (/** @type {string[]} */ n) => whenNamed(n, aliases);
     const { steps, poseFrom } = poseSteps(model.layerCount);
     files[`materials/${b.name}.txt`] = materialsText(b.name, b.structure);
     const coreTextures = new Set(model.cores.map(c => c.texture));
@@ -154,9 +161,9 @@ export function buildPack(project) {
     const total = wholeRows.reduce((n, r) => n + r.count, 0);
     /** @type {{ bone: string, cond: string, spec: import('./materialsPanel.js').PanelSpec }[]} */
     const panels = [
-      { bone: 'full', cond: `(${isNameAny([listName])} && ${POSE} == 0) || (${isNameAny([b.name])} && ${POSE} == 1)`, spec: { stacks: whole, mode: 'side', titles: titlesFor(chestCount(whole.length), '') } },
-      { bone: 'full_v', cond: `${isNameAny([listName])} && ${POSE} != 0 && ${POSE} != ${NAMES_POSE}`, spec: { stacks: whole, mode: 'stacked', titles: titlesFor(chestCount(whole.length), '') } },
-      { bone: 'names', cond: `${isNameAny([listName])} && ${POSE} == ${NAMES_POSE}`, spec: {
+      { bone: 'full', cond: `(${named([listName])} && ${POSE} == 0) || (${named([b.name])} && ${POSE} == 1)`, spec: { stacks: whole, mode: 'side', titles: titlesFor(chestCount(whole.length), '') } },
+      { bone: 'full_v', cond: `${named([listName])} && ${POSE} != 0 && ${POSE} != ${NAMES_POSE}`, spec: { stacks: whole, mode: 'stacked', titles: titlesFor(chestCount(whole.length), '') } },
+      { bone: 'names', cond: `${named([listName])} && ${POSE} == ${NAMES_POSE}`, spec: {
         mode: 'names', heading: titleIndex(chestTitle(b.name, `${total} ITEMS`, 0, 1)),
         rows: wholeRows.map(r => ({ item: r.item, text: titleIndex(nameRow(itemLabel(r.item), r.count)) })),
       } },
@@ -165,7 +172,7 @@ export function buildPack(project) {
         const pct = `${Math.round((st.to / model.layerCount) * 100)}%`;
         const [p0, p1] = st.poses;
         const when = p0 === p1 ? `${POSE} == ${p0}` : `${POSE} >= ${p0} && ${POSE} <= ${p1}`;
-        return { bone: `step_${j + 1}`, cond: `${isNameAny([b.name])} && ${when}`, spec: { stacks, mode: /** @type {'side'} */ ('side'), titles: titlesFor(chestCount(stacks.length), pct) } };
+        return { bone: `step_${j + 1}`, cond: `${named([b.name])} && ${when}`, spec: { stacks, mode: /** @type {'side'} */ ('side'), titles: titlesFor(chestCount(stacks.length), pct) } };
       }),
     ];
     const panelTex = renderPanelTexture(titles, flatColours);
@@ -192,7 +199,7 @@ export function buildPack(project) {
     const vb = visibleBounds(allBounds);
     boundsW = Math.max(boundsW, vb.visible_bounds_width);
     boundsH = Math.max(boundsH, vb.visible_bounds_height);
-    const shown = isNameAny(allNames(b.name, model.layerCount));
+    const shown = named(allNames(b.name, model.layerCount));
     /** @type {Record<string, any>} */
     const rc = {};
 
@@ -207,7 +214,7 @@ export function buildPack(project) {
     const shellGeo = shellGeometry(shellId, model.shells, allBounds, atlas);
     files[`models/entity/ghost/${b.name}/shell.geo.json`] = json(shellGeo);
     const shellCtrl = `controller.render.ghost.${b.name}.shell`;
-    rc[shellCtrl] = renderController({ building: b.name, geometryKey: shellKey, textureKey: shellKey, materialKey: SHELL_MATERIAL, bones: boneNames(shellGeo), ignoreLighting: true, showBelow: true, layerCount: model.layerCount, poseFrom });
+    rc[shellCtrl] = renderController({ building: b.name, geometryKey: shellKey, textureKey: shellKey, materialKey: SHELL_MATERIAL, bones: boneNames(shellGeo), ignoreLighting: true, showBelow: true, layerCount: model.layerCount, poseFrom, aliases });
     controllers.push({ [shellCtrl]: shown });
 
     // Cores: one geometry + controller per vanilla texture (+ the list icons using that texture).
@@ -225,10 +232,10 @@ export function buildPack(project) {
       files[`models/entity/ghost/${b.name}/${slug}.geo.json`] = json(geo);
       const ctrl = `controller.render.ghost.${b.name}.${slug}`;
       rc[ctrl] = renderController({
-        building: b.name, geometryKey: geoKey, textureKey: texKey, materialKey: CORE_MATERIAL, bones: boneNames(geo), poseFrom,
+        building: b.name, geometryKey: geoKey, textureKey: texKey, materialKey: CORE_MATERIAL, bones: boneNames(geo), poseFrom, aliases,
         extraBones: Object.fromEntries(extra.map(bone => [bone.name, iconConds[bone.name]])),
       });
-      controllers.push({ [ctrl]: extra.length ? isNameAny([...allNames(b.name, model.layerCount), listName]) : shown });
+      controllers.push({ [ctrl]: extra.length ? named([...allNames(b.name, model.layerCount), listName]) : shown });
     }
 
     // The panels: one texture, one geometry with a bone per panel, one controller.
@@ -250,7 +257,7 @@ export function buildPack(project) {
       ignore_lighting: true,
       part_visibility: [{ '*': false }, ...panels.map(p => ({ [`list_${p.bone}`]: p.cond }))],
     };
-    controllers.push({ [listCtrl]: isNameAny([b.name, listName]) });
+    controllers.push({ [listCtrl]: named([b.name, listName]) });
 
     files[`render_controllers/ghost_${b.name}.render_controllers.json`] = json({ format_version: '1.8.0', render_controllers: rc });
   }
@@ -263,7 +270,7 @@ export function buildPack(project) {
     geometry.default = STAND_GEOMETRY;
   }
 
-  files['manifest.json'] = JSON.stringify(manifest(project.pack, names), null, 2);
+  files['manifest.json'] = JSON.stringify(manifest(project.pack, names, itemBuilding), null, 2);
   files['pack_icon.png'] = buildPackIcon();
   /** @type {Record<string, string>} */
   const animations = {};

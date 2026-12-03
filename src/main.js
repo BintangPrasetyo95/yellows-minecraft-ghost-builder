@@ -6,7 +6,7 @@ import { buildGhost } from './mesh/build.js';
 import { buildPack, bumpVersion } from './pack/build.js';
 import { validatePack } from './pack/validate.js';
 import { zipPack, readPackProject, openTexturePack } from './pack/zip.js';
-import { newProject, serializeProject, parseProject } from './pack/project.js';
+import { newProject, serializeProject, parseProject, DEFAULT_PACK_NAME } from './pack/project.js';
 import { loadSavedProject, saveProject, clearSavedProject, loadLegacyPackInfo } from './storage.js';
 import { fileKind } from './structure/fileKind.js';
 import { nameProblem, nameFromFile } from './pack/names.js';
@@ -168,7 +168,7 @@ function card(b) {
     oninput: () => {
       b.name = nameInput.value.trim().toLowerCase();
       showProblem();
-      usage.textContent = usageText(b.name, m.layerCount);
+      usage.textContent = usageText(b.name, m.layerCount, project.buildings[0] === b);
       if (b === selected) { previewTitle.textContent = b.name || '(unnamed)'; updateLayerLabel(); }
       scheduleSave();
       updateDownload();
@@ -182,7 +182,7 @@ function card(b) {
     h('option', { value: 'corner', textContent: 'Stand on a corner' }),
   ]);
   anchor.value = b.anchor;
-  const usage = h('p', { class: 'muted' }, [usageText(b.name, m.layerCount)]);
+  const usage = h('p', { class: 'muted' }, [usageText(b.name, m.layerCount, project.buildings[0] === b)]);
 
   const mats = materials(b.structure);
   const matTable = (/** @type {ReturnType<typeof materials>} */ mm) => h('table', { class: 'mats' }, mm.rows.map(r =>
@@ -236,8 +236,9 @@ function card(b) {
   ]);
 }
 
-function usageText(/** @type {string} */ name, /** @type {number} */ layers) {
-  return name ? `Rename the stand "${name}" for the whole build, "${name}:1" … "${name}:${layers}" for one layer (with the shells of the layer below), or "${name}:list" for the materials as double chests above the stand (pose 3: item names list). Pose the stand to step through the build with the materials of each step.` : '';
+function usageText(/** @type {string} */ name, /** @type {number} */ layers, first = false) {
+  const items = first ? 'Give the stand an egg to show this build, or a feather for its materials (no name needed). ' : '';
+  return name ? `${items}Rename the stand "${name}" for the whole build, "${name}:1" … "${name}:${layers}" for one layer (with the shells of the layer below), or "${name}:list" for the materials as double chests above the stand (pose 3: item names list). Pose the stand to step through the build with the materials of each step.` : '';
 }
 
 function updateDownload() {
@@ -288,7 +289,7 @@ async function download() {
   downloadBtn.disabled = true;
   setStatus('Building pack…');
   try {
-    project.pack.name = packName.value.trim() || 'Ghost Builder';
+    project.pack.name = packName.value.trim() || DEFAULT_PACK_NAME;
     const next = bumpVersion(project);
     const { files, warnings } = buildPack(next);
     const problems = validatePack(files);
