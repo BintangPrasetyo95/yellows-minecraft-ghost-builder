@@ -130,3 +130,15 @@ test('PNG encoder output decodes', () => {
   assert.equal(atlas.width, 32);
   assert.deepEqual(atlas.uv(3), [16, 16]);
 });
+
+test('shell size setting is saved in the project and used by the pack', () => {
+  const p = project([{ name: 'hut', anchor: 'centre', structure: small() }]);
+  p.settings = { shellInset: 2 };
+  const back = parseProject(serializeProject(p));
+  assert.deepEqual(back.settings, { shellInset: 2 });
+  const geo = JSON.parse(buildPack(back).files['models/entity/ghost/hut/shell.geo.json']);
+  assert.deepEqual(geo['minecraft:geometry'][0].bones[0].cubes[0].size, [12, 12, 12]);
+  // unknown values are dropped (default 14/16)
+  const bad = JSON.parse(serializeProject(p)); bad.settings.shellInset = 7;
+  assert.deepEqual(parseProject(JSON.stringify(bad)).settings, {});
+});

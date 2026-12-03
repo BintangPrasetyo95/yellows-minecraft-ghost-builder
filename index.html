@@ -26,12 +26,28 @@
     <div class="bar">
       <label class="field">Pack name <input id="pack-name" maxlength="40" autocomplete="off"></label>
       <span id="pack-version" class="muted"></span>
+      <label class="field">Ghost shell
+        <select id="shell-size">
+          <option value="1">14/16 (recommended)</option>
+          <option value="0.5">15/16 (bigger)</option>
+          <option value="2">12/16 (smaller)</option>
+        </select>
+      </label>
       <label class="btn secondary">Open existing pack…<input type="file" id="open-pack" accept=".mcpack,.zip" hidden></label>
     </div>
     <label class="drop" id="drop">
       <input type="file" id="files" accept=".mcstructure" multiple hidden>
       <span>Drop <code>.mcstructure</code> files here or tap to choose</span>
     </label>
+    <section id="preview-wrap" class="preview-wrap" hidden>
+      <h2>Preview: <span id="preview-title"></span></h2>
+      <div id="preview" class="preview"></div>
+      <div class="bar">
+        <label class="field layer">Layer <input type="range" id="layer" min="0" max="1" value="0" step="1"></label>
+        <span id="layer-label" class="muted"></span>
+      </div>
+      <p class="muted small">Seen from in front of the armor stand (gold post; the arrow points the way it faces). Drag to turn, scroll or pinch to zoom. Colours are averages of each block's texture; in game the small cores show the real textures.</p>
+    </section>
     <div id="cards"></div>
     <div class="bar">
       <button id="download" class="btn" disabled>Download .mcpack</button>

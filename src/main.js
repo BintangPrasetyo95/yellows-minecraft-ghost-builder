@@ -29,12 +29,27 @@ const packName = /** @type {HTMLInputElement} */ ($('pack-name'));
 const packVersion = $('pack-version');
 const downloadBtn = /** @type {HTMLButtonElement} */ ($('download'));
 const downloadNote = $('download-note');
+const shellSize = /** @type {HTMLSelectElement} */ ($('shell-size'));
+const previewWrap = $('preview-wrap');
+const previewBox = $('preview');
+const previewTitle = $('preview-title');
+const layerRange = /** @type {HTMLInputElement} */ ($('layer'));
+const layerLabel = $('layer-label');
+
+/** Building shown in the 3D preview. @type {Building | null} */
+let selected = null;
+/** @type {{ show: Function, setLayer: Function } | null} */
+let preview = null;
+let previewFailed = false;
+/** @type {object | null} */
+let shownModel = null;
 
 /** @type {Project} */
 let project = loadPackInfo();
 
 function loadPackInfo() {
   const p = newProject();
+  p.settings = {};
   try {
     const saved = JSON.parse(localStorage.getItem(PACK_KEY) ?? 'null');
     if (saved && saved.headerUuid && saved.moduleUuid && Array.isArray(saved.version)) p.pack = saved;
@@ -69,18 +84,55 @@ function setStatus(/** @type {string} */ text, isError = false) {
 function render() {
   packName.value = project.pack.name;
   packVersion.textContent = project.buildings.length ? `last export v${project.pack.version.join('.')}` : '';
+  shellSize.value = String(project.settings?.shellInset ?? 1);
+  if (!selected || !project.buildings.includes(selected)) selected = project.buildings[0] ?? null;
   cards.replaceChildren(...project.buildings.map(card));
   updateDownload();
+  updatePreview();
+}
+
+async function updatePreview() {
+  previewWrap.hidden = !selected;
+  if (!selected) return;
+  const b = selected;
+  const m = modelOf(b);
+  previewTitle.textContent = b.name || '(unnamed)';
+  layerRange.max = String(m.layerCount);
+  if (Number(layerRange.value) > m.layerCount) layerRange.value = '0';
+  updateLayerLabel();
+  if (previewFailed) return;
+  if (!preview) {
+    try {
+      const { createPreview } = await import('./preview/scene.js');
+      preview = createPreview(previewBox);
+    } catch (e) {
+      previewFailed = true;
+      previewBox.replaceChildren(h('p', { class: 'muted', textContent: `3D preview unavailable on this device (${e instanceof Error ? e.message : e}). Everything else still works.` }));
+      return;
+    }
+  }
+  if (selected !== b) return; // changed while loading
+  if (shownModel !== m) { preview.show(m); shownModel = m; }
+  preview.setLayer(Number(layerRange.value));
+}
+
+function updateLayerLabel() {
+  if (!selected) return;
+  const n = Number(layerRange.value);
+  const name = selected.name || 'name';
+  layerLabel.textContent = n === 0 ? `All layers: stand name "${name}"` : `Layer ${n} of ${layerRange.max}: stand name "${name}:${n}"`;
 }
 
 /** Per-building stats, cached by structure. @type {WeakMap<object, ReturnType<typeof buildGhost>>} */
 const modelCache = new WeakMap();
 /** @param {Building} b */
 function modelOf(b) {
+  const inset = project.settings?.shellInset;
+  const key = `${b.anchor}|${inset ?? ''}`;
   let m = modelCache.get(b.structure);
-  if (!m || /** @type {any} */ (m).anchor !== b.anchor) {
-    m = buildGhost(b.structure, { anchor: b.anchor });
-    /** @type {any} */ (m).anchor = b.anchor;
+  if (!m || /** @type {any} */ (m).key !== key) {
+    m = buildGhost(b.structure, { anchor: b.anchor, shellInset: inset });
+    /** @type {any} */ (m).key = key;
     modelCache.set(b.structure, m);
   }
   return m;
@@ -98,6 +150,7 @@ function card(b) {
       b.name = nameInput.value.trim().toLowerCase();
       showProblem();
       usage.textContent = usageText(b.name, m.layerCount);
+      if (b === selected) { previewTitle.textContent = b.name || '(unnamed)'; updateLayerLabel(); }
       updateDownload();
     },
   });
@@ -128,10 +181,11 @@ function card(b) {
   if (skipped.length) warn.push(h('p', { class: 'muted', textContent: `Not shown: ${skipped.map(([n, c]) => `${n} × ${c}`).join(', ')}` }));
 
   showProblem();
-  return h('section', { class: 'card' }, [
+  return h('section', { class: b === selected ? 'card selected' : 'card' }, [
     h('div', { class: 'card-head' }, [
       h('label', { class: 'field' }, ['Name ', nameInput]),
       h('label', { class: 'field' }, ['Placement ', anchor]),
+      h('button', { class: 'btn secondary small', textContent: b === selected ? 'In preview' : 'Preview', disabled: b === selected, onclick: () => { selected = b; layerRange.value = '0'; render(); previewWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }),
       h('button', { class: 'btn secondary small', textContent: 'Remove', onclick: () => { project.buildings = project.buildings.filter(x => x !== b); render(); } }),
     ]),
     err,
@@ -226,6 +280,8 @@ async function openExisting(/** @type {File} */ file) {
 }
 
 packName.addEventListener('input', () => { project.pack.name = packName.value; });
+shellSize.addEventListener('change', () => { project.settings = { ...project.settings, shellInset: Number(shellSize.value) }; render(); });
+layerRange.addEventListener('input', () => { updateLayerLabel(); preview?.setLayer(Number(layerRange.value)); });
 downloadBtn.addEventListener('click', download);
 openPack.addEventListener('change', () => { if (openPack.files?.[0]) openExisting(openPack.files[0]); openPack.value = ''; });
 filesInput.addEventListener('change', () => { addFiles(filesInput.files); filesInput.value = ''; });

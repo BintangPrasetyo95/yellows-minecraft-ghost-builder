@@ -242,7 +242,7 @@ These decide the risky details before building the generator. Record results in 
 ### M7 — Web UI + preview
 - Drop zone for multiple `.mcstructure` files; each card: name field, size, block count, warnings.
 - three.js preview of the `GhostModel` using simple colour per block (optionally user-supplied textures later), orbit controls, layer slider, anchor marker.
-- Settings: ghost inset, anchor, pack name, max layers per building.
+- Settings: ghost inset, anchor, pack name, max layers per building. (Done: shell size 15/14/12 per 16, saved in the project; anchor per building; pack name. "Max layers per building" left out for now: every Y level is a layer and the S5 limits were never hit by layer count; revisit if a build needs splitting.)
 - "Download .mcpack" button + a short "how to use in game" box (place stand facing N/E/S/W, rename with an anvil, `name:3` for layer 3, `name:list` for materials).
 - Works on mobile (Bedrock players are often on phones): download triggers import on Android/iOS/Windows.
 

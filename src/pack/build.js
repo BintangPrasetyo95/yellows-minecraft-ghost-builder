@@ -51,7 +51,7 @@ export function buildPack(project) {
   });
 
   for (const b of project.buildings) {
-    const model = buildGhost(b.structure, { anchor: b.anchor });
+    const model = buildGhost(b.structure, { anchor: b.anchor, shellInset: project.settings?.shellInset });
     models[b.name] = model;
     if (!model.blockCount) { warnings.push(`"${b.name}" has no blocks and was left out.`); continue; }
     if (model.unknown.length) warnings.push(`"${b.name}": unknown blocks shown in magenta: ${model.unknown.join(', ')}`);

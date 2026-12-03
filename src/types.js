@@ -98,9 +98,15 @@
  */
 
 /**
+ * @typedef {object} ProjectSettings
+ * @property {number} [shellInset]   units removed on each side of a shell (default 1 → 14/16 shells)
+ */
+
+/**
  * @typedef {object} Project
  * @property {PackInfo} pack
  * @property {Building[]} buildings
+ * @property {ProjectSettings} [settings]
  */
 
 /** Files of a pack: path → text (JSON etc.) or bytes (PNG). @typedef {Record<string, string | Uint8Array>} PackFiles */

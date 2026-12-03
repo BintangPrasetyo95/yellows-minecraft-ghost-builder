@@ -10,6 +10,8 @@ import { nameProblem } from './names.js';
 export const PROJECT_PATH = 'ghost_builder/project.json';
 export const SCHEMA = 1;
 const ANCHORS = ['centre', 'front', 'corner'];
+/** Allowed shell insets (units per side): 15/16, 14/16 (default), 12/16 shells. */
+export const SHELL_INSETS = [0.5, 1, 2];
 
 export class ProjectError extends Error {
   /** @param {string} message */
@@ -70,6 +72,7 @@ export function serializeProject(project) {
     schema: SCHEMA,
     app: 'ghost-builder',
     pack: project.pack,
+    settings: project.settings ?? {},
     buildings: project.buildings.map(b => ({
       name: b.name,
       anchor: b.anchor,
@@ -112,8 +115,10 @@ export function parseProject(text) {
       },
     });
   }
+  const inset = d.settings?.shellInset;
   return {
     pack: { name: p.name, headerUuid: p.headerUuid, moduleUuid: p.moduleUuid, version: [p.version[0], p.version[1], p.version[2]] },
     buildings,
+    settings: SHELL_INSETS.includes(inset) ? { shellInset: inset } : {},
   };
 }
