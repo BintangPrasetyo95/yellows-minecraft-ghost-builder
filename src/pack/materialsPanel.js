@@ -1,15 +1,16 @@
 // @ts-check
-// Materials panel in the style of a double chest: one slot per stack, 9 × 6 slots per chest, more
-// chests side by side when needed. Floats above the building when the stand is named "<building>:list".
-// The image (our own drawing + a built-in 5×7 pixel font, pure JS, no canvas) holds the chests and
-// the stack counts; the item icons are vanilla block textures drawn as small quads by the core
+// Materials panels in the style of a double chest: one slot per stack, 9 × 6 slots per chest, more
+// chests side by side (or stacked) when needed. Floats above the armor stand's head.
+// One small texture per building (our own drawing + a built-in 5×7 pixel font, pure JS, no canvas)
+// holds a blank chest frame, the stack numbers 2–64, the titles and flat colour cells; every panel is
+// assembled from quads cut out of it. Item icons are vanilla block textures drawn as quads by the core
 // geometries (see pack/build.js), so the pack ships no Mojang images.
 import { encodePng } from './png.js';
 import { stackSize } from '../blocks/items.js';
 /** @typedef {import('../blocks/items.js').MaterialRow} MaterialRow */
 
 // 5×7 glyphs, one 5-bit number per row (MSB = left pixel).
-const FONT = /** @type {Record<string, number[]>} */ ({
+export const FONT = /** @type {Record<string, number[]>} */ ({
   A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], C: [14, 17, 16, 16, 16, 17, 14], D: [30, 17, 17, 17, 17, 17, 30],
   E: [31, 16, 16, 30, 16, 16, 31], F: [31, 16, 16, 30, 16, 16, 16], G: [14, 17, 16, 23, 17, 17, 15], H: [17, 17, 17, 31, 17, 17, 17],
   I: [14, 4, 4, 4, 4, 4, 14], J: [7, 2, 2, 2, 2, 18, 12], K: [17, 18, 20, 24, 20, 18, 17], L: [16, 16, 16, 16, 16, 16, 31],
@@ -24,15 +25,16 @@ const FONT = /** @type {Record<string, number[]>} */ ({
   '+': [0, 4, 4, 31, 4, 4, 0], '-': [0, 0, 0, 31, 0, 0, 0], '(': [2, 4, 8, 8, 8, 4, 2], ')': [8, 4, 2, 2, 2, 4, 8],
   '/': [1, 1, 2, 4, 8, 16, 16], '×': [0, 0, 17, 10, 4, 10, 17], '=': [0, 0, 31, 0, 31, 0, 0], '"': [10, 10, 0, 0, 0, 0, 0],
   "'": [4, 4, 0, 0, 0, 0, 0], '?': [14, 17, 1, 2, 4, 0, 4], '!': [4, 4, 4, 4, 4, 0, 4], '#': [10, 10, 31, 10, 31, 10, 10],
-  _: [0, 0, 0, 0, 0, 0, 31],
+  _: [0, 0, 0, 0, 0, 0, 31], '%': [25, 25, 2, 4, 8, 19, 19],
 });
 
 export const CHAR_W = 6;   // 5 px glyph + 1 px gap
 
 /** @typedef {[number, number, number, number]} RGBA */
 /** @typedef {[number, number, number]} RGB */
+/** @typedef {[number, number, number, number]} Rect  x, y, w, h in pixels */
 
-// Layout in texture pixels, modelled on a double chest: 9 × 6 slots of 18 px.
+// Chest layout in pixels, modelled on a double chest: 9 × 6 slots of 18 px.
 export const SLOT = 18;
 const COLS = 9, ROWS = 6;
 export const PER_CHEST = COLS * ROWS;
@@ -41,10 +43,19 @@ export const CHEST_W = SIDE * 2 + COLS * SLOT;          // 176
 export const CHEST_H = TOP + ROWS * SLOT + BOTTOM;      // 133
 const GAP = 4;
 const CHESTS_PER_ROW = 3;
-/** Model units per texture pixel: one slot = half a block. */
+/** Model units per pixel: one slot = half a block. */
 export const SCALE = 8 / SLOT;
-// Depth of the layers in front of (and, mirrored, behind) the panel, in model units.
-const ICON_Z = 0.4, TEXT_Z = 0.8;
+// Depth of the layers in front of (and, mirrored, behind) the panel plane, in model units.
+// Front and back frames are apart so they never fight even if the material draws back faces.
+const FRAME_Z = 0.1, ICON_Z = 0.4, TEXT_Z = 0.8;
+
+// Texture atlas: frame, then number cells, then title rows, then colour cells.
+const NUM_W = 12, NUM_H = 8, NUM_PER_ROW = Math.floor(CHEST_W / NUM_W);
+const NUM_Y = CHEST_H + 3;
+const TITLE_Y = NUM_Y + Math.ceil(63 / NUM_PER_ROW) * NUM_H;
+const TITLE_W = CHEST_W - 16, TITLE_H = 8;
+const TITLE_CHARS = Math.floor((TITLE_W + 1) / CHAR_W);
+const COLOUR_SIZE = 4, COLOURS_PER_ROW = CHEST_W / COLOUR_SIZE;
 
 // Our own colours in the usual grey inventory style (no Mojang image is used or copied).
 const PANEL = /** @type {RGBA} */ ([198, 198, 198, 255]);
@@ -72,45 +83,37 @@ export function chestStacks(rows) {
   return out;
 }
 
+/** Number of chests for this many stacks (at least one, so an empty step still shows a chest). @param {number} stackCount */
+export const chestCount = stackCount => Math.max(1, Math.ceil(stackCount / PER_CHEST));
+
 /**
- * Where the chests go in the texture. `height` is the height of one region: the texture holds the
- * chests on top and the count overlay (same size) below.
- * @param {number} stackCount
+ * Where each chest goes on a panel, in pixels from the panel's top-left.
+ * 'side': up to 3 per row, more rows below; 'stacked': one column, chest 1 on top.
+ * @param {number} chests @param {'side' | 'stacked'} mode
  */
-export function layoutChests(stackCount) {
-  const chests = Math.max(1, Math.ceil(stackCount / PER_CHEST));
-  const perRow = Math.min(chests, CHESTS_PER_ROW);
+export function arrangeChests(chests, mode) {
+  const perRow = mode === 'stacked' ? 1 : Math.min(chests, CHESTS_PER_ROW);
   const rows = Math.ceil(chests / perRow);
-  const width = Math.ceil((perRow * CHEST_W + (perRow - 1) * GAP) / 16) * 16;
-  const height = Math.ceil((rows * CHEST_H + (rows - 1) * GAP) / 16) * 16;
-  return { chests, perRow, rows, width, height };
+  return {
+    width: perRow * CHEST_W + (perRow - 1) * GAP,
+    height: rows * CHEST_H + (rows - 1) * GAP,
+    at: (/** @type {number} */ k) => ({ x: (k % perRow) * (CHEST_W + GAP), y: Math.floor(k / perRow) * (CHEST_H + GAP) }),
+  };
 }
 
-/** Top-left pixel of chest k. @param {{ perRow: number }} l @param {number} k */
-function chestOrigin(l, k) {
-  return { x: (k % l.perRow) * (CHEST_W + GAP), y: Math.floor(k / l.perRow) * (CHEST_H + GAP) };
-}
-
-/**
- * Top-left pixel of slot i's 16×16 icon area (inside its 18 px slot).
- * @param {{ perRow: number }} l @param {number} i
- */
-export function slotIcon(l, i) {
-  const c = chestOrigin(l, Math.floor(i / PER_CHEST));
-  const j = i % PER_CHEST;
-  return { u: c.x + SIDE + (j % COLS) * SLOT + 1, v: c.y + TOP + Math.floor(j / COLS) * SLOT + 1 };
+/** Top-left of slot j's 16×16 icon area inside a chest. @param {number} j */
+export function slotIcon(j) {
+  return { x: SIDE + (j % COLS) * SLOT + 1, y: TOP + Math.floor(j / COLS) * SLOT + 1 };
 }
 
 /**
- * Draw the chests (top region) and the stack counts (bottom region, transparent elsewhere).
- * Icons are not in the image: they are vanilla block textures drawn by the core geometries.
- * @param {string} name
- * @param {{ item: string, count: number }[]} stacks
- * @param {(item: string) => RGB | null} [flatColour] colour square for items that get no icon
+ * The shared texture: chest frame, numbers 2–64, the given titles and flat colours.
+ * @param {string[]} titles @param {RGB[]} [colours]
  */
-export function renderChestPanel(name, stacks, flatColour = () => null) {
-  const layout = layoutChests(stacks.length);
-  const { width } = layout, H = layout.height, height = 2 * H;
+export function renderPanelTexture(titles, colours = []) {
+  const width = CHEST_W;
+  const colourY = TITLE_Y + titles.length * TITLE_H;
+  const height = Math.ceil((colourY + Math.ceil(colours.length / COLOURS_PER_ROW) * COLOUR_SIZE) / 16) * 16;
   const px = new Uint8Array(width * height * 4);
   const set = (/** @type {number} */ x, /** @type {number} */ y, /** @type {RGBA} */ c) => { if (x >= 0 && y >= 0 && x < width && y < height) px.set(c, (y * width + x) * 4); };
   const rect = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h, /** @type {RGBA} */ c) => {
@@ -123,86 +126,59 @@ export function renderChestPanel(name, stacks, flatColour = () => null) {
     });
   };
 
-  for (let k = 0; k < layout.chests; k++) {
-    const { x, y } = chestOrigin(layout, k);
-    // Frame: black outline with cut corners, light top-left bevel, dark bottom-right bevel.
-    rect(x, y, CHEST_W, CHEST_H, PANEL);
-    rect(x + 1, y, CHEST_W - 2, 1, EDGE); rect(x + 1, y + CHEST_H - 1, CHEST_W - 2, 1, EDGE);
-    rect(x, y + 1, 1, CHEST_H - 2, EDGE); rect(x + CHEST_W - 1, y + 1, 1, CHEST_H - 2, EDGE);
-    rect(x + 1, y + 1, CHEST_W - 3, 2, LIGHT); rect(x + 1, y + 1, 2, CHEST_H - 3, LIGHT);
-    rect(x + 3, y + CHEST_H - 3, CHEST_W - 4, 2, SHADE); rect(x + CHEST_W - 3, y + 3, 2, CHEST_H - 4, SHADE);
-    for (let j = 0; j < PER_CHEST; j++) {
-      const sx = x + SIDE + (j % COLS) * SLOT, sy = y + TOP + Math.floor(j / COLS) * SLOT;
-      rect(sx, sy, SLOT, SLOT, SLOT_BG);
-      rect(sx, sy, SLOT - 1, 1, SLOT_DARK); rect(sx, sy, 1, SLOT - 1, SLOT_DARK);
-      rect(sx + 1, sy + SLOT - 1, SLOT - 1, 1, LIGHT); rect(sx + SLOT - 1, sy + 1, 1, SLOT - 1, LIGHT);
-    }
-    const page = layout.chests > 1 ? ` ${k + 1}/${layout.chests}` : '';
-    const room = Math.floor((CHEST_W - 2 * 8 + 1) / CHAR_W) - page.length;
-    let title = name.toUpperCase();
-    if (title.length > room) title = `${title.slice(0, room - 1)}.`;
-    text(title + page, x + 8, y + 6, TITLE);
+  // Frame: black outline with cut corners, light top-left bevel, dark bottom-right bevel, 54 slots.
+  rect(0, 0, CHEST_W, CHEST_H, PANEL);
+  rect(1, 0, CHEST_W - 2, 1, EDGE); rect(1, CHEST_H - 1, CHEST_W - 2, 1, EDGE);
+  rect(0, 1, 1, CHEST_H - 2, EDGE); rect(CHEST_W - 1, 1, 1, CHEST_H - 2, EDGE);
+  rect(1, 1, CHEST_W - 3, 2, LIGHT); rect(1, 1, 2, CHEST_H - 3, LIGHT);
+  rect(3, CHEST_H - 3, CHEST_W - 4, 2, SHADE); rect(CHEST_W - 3, 3, 2, CHEST_H - 4, SHADE);
+  for (let j = 0; j < PER_CHEST; j++) {
+    const sx = SIDE + (j % COLS) * SLOT, sy = TOP + Math.floor(j / COLS) * SLOT;
+    rect(sx, sy, SLOT, SLOT, SLOT_BG);
+    rect(sx, sy, SLOT - 1, 1, SLOT_DARK); rect(sx, sy, 1, SLOT - 1, SLOT_DARK);
+    rect(sx + 1, sy + SLOT - 1, SLOT - 1, 1, LIGHT); rect(sx + SLOT - 1, sy + 1, 1, SLOT - 1, LIGHT);
   }
-
-  stacks.forEach((s, i) => {
-    const { u, v } = slotIcon(layout, i);
-    const c = flatColour(s.item);
-    if (c) rect(u + 2, v + 2, 12, 12, [c[0], c[1], c[2], 255]);
-    if (s.count > 1) {
-      const str = String(s.count), w = str.length * CHAR_W - 1;
-      const tx = u + 16 - w, ty = H + v + 16 - 7;
-      text(str, tx + 1, ty + 1, COUNT_SHADOW);
-      text(str, tx, ty, COUNT);
-    }
-  });
+  // Numbers, right-aligned in their cell, with a shadow.
+  for (let n = 2; n <= 64; n++) {
+    const [u, v] = numberUV(n), str = String(n), w = str.length * CHAR_W - 1;
+    text(str, u + NUM_W - 1 - w + 1, v + 1, COUNT_SHADOW);
+    text(str, u + NUM_W - 1 - w, v, COUNT);
+  }
+  titles.forEach((t, i) => text(t, 0, TITLE_Y + i * TITLE_H, TITLE));
+  colours.forEach((c, i) => { const [u, v] = colourUV(i, titles.length); rect(u, v, COLOUR_SIZE, COLOUR_SIZE, [c[0], c[1], c[2], 255]); });
 
   const png = encodePng(width, height, (x, y) => {
     const o = (y * width + x) * 4;
     return [px[o], px[o + 1], px[o + 2], px[o + 3]];
   });
-  return { png, width, height, layout };
+  return { png, width, height };
 }
 
-/**
- * Size and place of the panel in model units: centred over the stand, bottom at y0, facing the front (−Z).
- * @param {number} width @param {number} regionHeight texture px @param {number} y0 model units
- */
-export function panelPlace(width, regionHeight, y0) {
-  const w = width * SCALE, h = regionHeight * SCALE;
-  return { w, h, y0, bounds: { min: /** @type {[number, number, number]} */ ([-w / 2, y0, -1]), max: /** @type {[number, number, number]} */ ([w / 2, y0 + h, 1]) } };
+/** @param {number} n 2..64 @returns {[number, number]} */
+function numberUV(n) {
+  const i = n - 2;
+  return [(i % NUM_PER_ROW) * NUM_W, NUM_Y + Math.floor(i / NUM_PER_ROW) * NUM_H];
 }
 
-/**
- * Panel geometry: the chest image, plus the count overlay a little in front of it. The back shows
- * the same mirrored so it reads from behind too.
- * @param {string} identifier @param {number} width @param {number} regionHeight texture px
- * @param {ReturnType<typeof panelPlace>} place
- * @param {object} bounds visible_bounds_* for the geometry
- */
-export function chestPanelGeometry(identifier, width, regionHeight, place, bounds) {
-  const W = width, H = regionHeight, { w, h, y0 } = place;
-  const o = /** @type {(z: number) => number[]} */ z => [-w / 2, y0, z];
-  return {
-    format_version: '1.12.0',
-    'minecraft:geometry': [{
-      description: { identifier, texture_width: W, texture_height: 2 * H, ...bounds },
-      bones: [{
-        name: 'list', pivot: [0, 0, 0],
-        cubes: [
-          { origin: o(0), size: [w, h, 0], uv: { north: { uv: [0, 0], uv_size: [W, H] }, south: { uv: [W, 0], uv_size: [-W, H] } } },
-          { origin: o(-TEXT_Z), size: [w, h, 0], uv: { north: { uv: [0, H], uv_size: [W, H] } } },
-          { origin: o(TEXT_Z), size: [w, h, 0], uv: { south: { uv: [W, H], uv_size: [-W, H] } } },
-        ],
-      }],
-    }],
-  };
+/** @param {number} i @param {number} titleCount @returns {[number, number]} */
+function colourUV(i, titleCount) {
+  return [(i % COLOURS_PER_ROW) * COLOUR_SIZE, TITLE_Y + titleCount * TITLE_H + Math.floor(i / COLOURS_PER_ROW) * COLOUR_SIZE];
+}
+
+/** Title text that fits a chest: "NAME 27% 2/3". @param {string} name @param {string} extra @param {number} k @param {number} chests */
+export function chestTitle(name, extra, k, chests) {
+  const tail = `${extra ? ` ${extra}` : ''}${chests > 1 ? ` ${k + 1}/${chests}` : ''}`;
+  const room = TITLE_CHARS - tail.length;
+  let n = name.toUpperCase();
+  if (n.length > room) n = `${n.slice(0, room - 1)}.`;
+  return n + tail;
 }
 
 /**
  * Parts of the 16×16 icon to draw, as [x, y, w, h] in texture pixels (the same part of the block
  * texture is used). Rough shapes, so that items sharing a texture with a full block (planks and
  * fences, wool and carpet, glass and panes) can be told apart; everything else is the whole texture.
- * @param {string} item @returns {[number, number, number, number][]}
+ * @param {string} item @returns {Rect[]}
  */
 export function iconRects(item) {
   if (/stairs$/.test(item)) return [[0, 8, 16, 8], [0, 0, 8, 8]];
@@ -217,19 +193,60 @@ export function iconRects(item) {
   return [[0, 0, 16, 16]];
 }
 
+/** Round to 4 decimals (keeps the JSON short and free of float noise). @param {number} v */
+const r4 = v => Math.round(v * 1e4) / 1e4;
+
 /**
- * Icon cubes for one slot (front copy and mirrored back copy), textured with a 16×16 block texture.
- * @param {string} item @param {{ u: number, v: number }} at slot icon position (texture px)
- * @param {ReturnType<typeof panelPlace>} place
+ * @typedef {object} PanelSpec
+ * @property {{ item: string, count: number }[]} stacks
+ * @property {'side' | 'stacked'} mode
+ * @property {number[]} titles     title index (into the texture's titles) per chest
  */
-export function iconCubes(item, at, place) {
-  const { w, h, y0 } = place;
-  return iconRects(item).flatMap(([x, y, iw, ih]) => {
-    const u = at.u + x, v = at.v + y;
-    const top = y0 + h - (v + ih) * SCALE;
-    return [
-      { origin: [-w / 2 + u * SCALE, top, -ICON_Z], size: [iw * SCALE, ih * SCALE, 0], uv: { north: { uv: [x, y], uv_size: [iw, ih] } } },
-      { origin: [w / 2 - (u + iw) * SCALE, top, ICON_Z], size: [iw * SCALE, ih * SCALE, 0], uv: { south: { uv: [x + iw, y], uv_size: [-iw, ih] } } },
-    ];
+
+/**
+ * Cubes for one panel, centred over the stand with its bottom at y0, readable from the front (−Z)
+ * and, mirrored, from behind. Returns the cubes on the panel texture and the icon cubes per block texture.
+ * @param {PanelSpec} spec
+ * @param {number} y0 model units
+ * @param {number} titleCount titles in the texture (to find the colour cells)
+ * @param {(item: string) => { texture: string } | { colour: number } | null} iconOf
+ */
+export function panelCubes(spec, y0, titleCount, iconOf) {
+  const chests = chestCount(spec.stacks.length);
+  const arr = arrangeChests(chests, spec.mode);
+  const W = arr.width * SCALE, H = arr.height * SCALE;
+  /** @type {object[]} */
+  const panel = [];
+  /** @type {Map<string, object[]>} */
+  const icons = new Map();
+  /**
+   * Front quad and mirrored back quad for a pixel rect of the panel, cut from uv of the texture.
+   * @param {Rect} r @param {number} z @param {Rect} uv @param {object[]} out
+   */
+  const quad = ([x, y, w, h], z, [u, v, uw, uh], out) => {
+    const oy = r4(y0 + H - (y + h) * SCALE), size = [r4(w * SCALE), r4(h * SCALE), 0];
+    out.push(
+      { origin: [r4(-W / 2 + x * SCALE), oy, -z], size, uv: { north: { uv: [u, v], uv_size: [uw, uh] } } },
+      { origin: [r4(W / 2 - (x + w) * SCALE), oy, z], size, uv: { south: { uv: [u + uw, v], uv_size: [-uw, uh] } } },
+    );
+  };
+  for (let k = 0; k < chests; k++) {
+    const c = arr.at(k);
+    quad([c.x, c.y, CHEST_W, CHEST_H], FRAME_Z, [0, 0, CHEST_W, CHEST_H], panel);
+    quad([c.x + 8, c.y + 6, TITLE_W, TITLE_H], TEXT_Z, [0, TITLE_Y + spec.titles[k] * TITLE_H, TITLE_W, TITLE_H], panel);
+  }
+  spec.stacks.forEach((st, i) => {
+    const c = arr.at(Math.floor(i / PER_CHEST)), s = slotIcon(i % PER_CHEST);
+    const x = c.x + s.x, y = c.y + s.y;
+    if (st.count > 1) quad([x + 16 - (NUM_W - 1), y + 16 - 7, NUM_W, NUM_H], TEXT_Z, [...numberUV(st.count), NUM_W, NUM_H], panel);
+    const icon = iconOf(st.item);
+    if (!icon) return;
+    if ('colour' in icon) { quad([x + 2, y + 2, 12, 12], ICON_Z, [...colourUV(icon.colour, titleCount), COLOUR_SIZE, COLOUR_SIZE], panel); return; }
+    const list = icons.get(icon.texture) ?? [];
+    for (const [ix, iy, iw, ih] of iconRects(st.item)) quad([x + ix, y + iy, iw, ih], ICON_Z, [ix, iy, iw, ih], list);
+    icons.set(icon.texture, list);
   });
+  /** @type {{ min: [number, number, number], max: [number, number, number] }} */
+  const bounds = { min: [-W / 2, y0, -1], max: [W / 2, y0 + H, 1] };
+  return { panel, icons, bounds };
 }

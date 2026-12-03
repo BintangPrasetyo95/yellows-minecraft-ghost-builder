@@ -1,7 +1,7 @@
 // @ts-check
 // Render controllers: one per geometry. part_visibility shows layer n when the stand is named
 // "<building>" (all layers) or "<building>:<n>" (that layer only).
-import { isNameAny } from './names.js';
+import { isNameAny, POSE } from './names.js';
 
 /**
  * @param {object} p
@@ -15,8 +15,10 @@ import { isNameAny } from './names.js';
  * @param {boolean} [p.showBelow]  also show layer n-1 when the stand is named "<building>:<n>"
  *   (used for shells, so the layer below shows faintly, without its cores)
  * @param {Record<string, string>} [p.extraBones]  other bones → Molang condition (e.g. the list icons)
+ * @param {number[]} [p.poseFrom]  per layer n (index n-1): first armor stand pose that shows it under the
+ *   plain building name. Poses 0 and 1 show every layer; poses 2–12 build the ghost up step by step.
  */
-export function renderController({ building, geometryKey, textureKey, materialKey, bones, ignoreLighting, showBelow, layerCount, extraBones = {} }) {
+export function renderController({ building, geometryKey, textureKey, materialKey, bones, ignoreLighting, showBelow, layerCount, extraBones = {}, poseFrom }) {
   return {
     geometry: `Geometry.${geometryKey}`,
     materials: [{ '*': `Material.${materialKey}` }],
@@ -26,9 +28,11 @@ export function renderController({ building, geometryKey, textureKey, materialKe
       { '*': false },
       ...bones.filter(b => !(b in extraBones)).map(b => {
         const n = Number(b.slice('layer_'.length));
-        const names = [building, `${building}:${n}`];
+        const names = [`${building}:${n}`];
         if (showBelow && (layerCount === undefined || n < layerCount)) names.push(`${building}:${n + 1}`);
-        return { [b]: isNameAny(names) };
+        const from = poseFrom?.[n - 1] ?? 2;
+        if (from <= 2) return { [b]: isNameAny([building, ...names]) };
+        return { [b]: `${isNameAny(names)} || (${isNameAny([building])} && (${POSE} <= 1 || ${POSE} >= ${from}))` };
       }),
       ...Object.entries(extraBones).map(([b, cond]) => ({ [b]: cond })),
     ],

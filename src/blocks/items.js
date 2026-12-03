@@ -92,16 +92,16 @@ export function itemLabel(/** @type {string} */ item) {
  */
 
 /**
- * Materials of a whole structure (or one layer if `layer` is given, 0-based).
- * @param {Structure} s @param {number} [layer]
+ * Materials of a whole structure, or of layers `layer`..`last` (0-based, inclusive) if `layer` is given.
+ * @param {Structure} s @param {number} [layer] @param {number} [last] defaults to `layer`
  * @returns {{ rows: MaterialRow[], total: number, slots: number, shulkers: number }}
  */
-export function materials(s, layer) {
+export function materials(s, layer, last = layer) {
   const [sx, sy, sz] = s.size;
   const perPalette = s.palette.map(blockItem);
   /** @type {Map<string, number>} */
   const counts = new Map();
-  for (let x = 0; x < sx; x++) for (let y = layer ?? 0; y < (layer == null ? sy : layer + 1); y++) for (let z = 0; z < sz; z++) {
+  for (let x = 0; x < sx; x++) for (let y = layer ?? 0; y < (last == null ? sy : last + 1); y++) for (let z = 0; z < sz; z++) {
     const pi = s.blocks[x * sy * sz + y * sz + z];
     if (pi < 0) continue;
     const it = perPalette[pi];

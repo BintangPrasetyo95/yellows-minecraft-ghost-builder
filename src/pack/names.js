@@ -28,6 +28,9 @@ export function textureSlug(/** @type {string} */ path) {
   return path.replace(/^textures\/blocks\//, '').replace(/[^a-z0-9_]+/gi, '_').toLowerCase();
 }
 
+/** Molang: the armor stand's pose (0–12), synced by the game (spike S6). */
+export const POSE = 'variable.armor_stand.pose_index';
+
 /** Molang: true when the stand's name is any of these. @param {string[]} names */
 export function isNameAny(names) {
   return `query.is_name_any(${names.map(n => `'${n}'`).join(', ')})`;

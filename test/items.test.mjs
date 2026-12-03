@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { blockItem, stackText, stackSize, materials, materialsText, itemLabel, itemBlocks } from '../src/blocks/items.js';
-import { chestStacks, layoutChests, renderChestPanel, slotIcon, panelPlace, chestPanelGeometry, iconCubes, iconRects, PER_CHEST, SCALE } from '../src/pack/materialsPanel.js';
+import { chestStacks, chestCount, arrangeChests, renderPanelTexture, panelCubes, chestTitle, slotIcon, iconRects, FONT, PER_CHEST, SCALE, CHEST_W, CHEST_H } from '../src/pack/materialsPanel.js';
 import { buildGhost } from '../src/mesh/build.js';
-import { buildPack, PANEL_Y } from '../src/pack/build.js';
+import { buildPack, PANEL_Y, poseSteps, POSE_STEPS } from '../src/pack/build.js';
 import { validatePack } from '../src/pack/validate.js';
 import { newProject } from '../src/pack/project.js';
 import { parseStructure } from '../src/structure/parse.js';
@@ -80,48 +80,51 @@ test('chest stacks: one slot per stack, partial stack last', () => {
   assert.equal(chestStacks(m.rows).length, m.slots);
 });
 
-test('chest layout: 54 slots per chest, extra chests side by side then wrapped', () => {
-  assert.equal(layoutChests(0).chests, 1);
-  assert.equal(layoutChests(54).chests, 1);
-  assert.equal(layoutChests(55).chests, 2);
-  const l = layoutChests(200);
-  assert.equal(l.chests, 4);
-  assert.equal(l.perRow, 3);
-  assert.equal(l.rows, 2);
-  // slots in order, 9 per row, 18 px apart; slot 54 starts the second chest
-  assert.deepEqual(slotIcon(l, 1).u - slotIcon(l, 0).u, 18);
-  assert.deepEqual(slotIcon(l, 9).v - slotIcon(l, 0).v, 18);
-  assert.ok(slotIcon(l, PER_CHEST).u > slotIcon(l, 8).u);
+test('chest arrangement: 54 slots per chest; side by side (3 per row) or stacked', () => {
+  assert.equal(chestCount(0), 1);
+  assert.equal(chestCount(54), 1);
+  assert.equal(chestCount(55), 2);
+  const side = arrangeChests(4, 'side');
+  assert.deepEqual([side.at(1).y, side.at(3).x], [0, 0]); // chest 4 wraps to a second row
+  assert.ok(side.at(3).y > 0 && side.width > 2 * CHEST_W);
+  const st = arrangeChests(3, 'stacked');
+  assert.equal(st.width, CHEST_W);
+  assert.ok(st.at(1).y >= CHEST_H && st.at(2).y > st.at(1).y && st.at(2).x === 0);
+  assert.equal(slotIcon(1).x - slotIcon(0).x, 18);
+  assert.equal(slotIcon(9).y - slotIcon(0).y, 18);
 });
 
-test('chest panel image: sizes, count overlay below, within limits', () => {
-  const m = materials(tree);
-  const stacks = chestStacks(m.rows);
-  const p = renderChestPanel('tree', stacks);
-  assert.equal(p.width % 16, 0);
-  assert.equal(p.height, 2 * p.layout.height);
-  assert.ok(p.width <= 1024 && p.height <= 1024);
-  const big = renderChestPanel('big', Array.from({ length: 400 }, () => ({ item: 'stone', count: 64 })));
-  assert.equal(big.layout.chests, 8);
-  assert.ok(big.width <= 1024 && big.height <= 1024, `${big.width}×${big.height}`);
+test('panel texture: one small atlas, size within limits', () => {
+  const t = renderPanelTexture(Array.from({ length: 40 }, (_, i) => `TITLE ${i}`), [[1, 2, 3]]);
+  assert.equal(t.width, CHEST_W);
+  assert.equal(t.height % 16, 0);
+  assert.ok(t.height <= 1024);
+  assert.equal(chestTitle('tree', '27%', 1, 3), 'TREE 27% 2/3');
+  // every character a title can use has a glyph (no '?' fallbacks)
+  for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_%/. ') assert.ok(FONT[ch], ch);
+  assert.ok(chestTitle('a'.repeat(32), '100%', 0, 3).length <= 26);
 });
 
-test('panel geometry and icons: above y0, icons sit on their slot, front and mirrored back', () => {
-  const p = renderChestPanel('t', [{ item: 'stone', count: 64 }]);
-  const place = panelPlace(p.width, p.layout.height, 100);
-  const g = chestPanelGeometry('geometry.x', p.width, p.layout.height, place, {})['minecraft:geometry'][0];
-  const [bg, front, back] = g.bones[0].cubes;
-  assert.equal(bg.origin[1], 100);
-  assert.equal(bg.size[2], 0);
-  assert.ok(front.origin[2] < 0 && back.origin[2] > 0);
-  assert.equal(g.description.texture_height, 2 * p.layout.height);
-  const at = slotIcon(p.layout, 0);
-  const [f, b] = iconCubes('stone', at, place);
-  assert.ok(f.origin[2] < 0 && f.origin[2] > front.origin[2], 'front icon between panel and counts');
-  assert.ok(b.origin[2] > 0 && b.origin[2] < back.origin[2]);
-  assert.ok(Math.abs(f.origin[0] - (-place.w / 2 + at.u * SCALE)) < 1e-9);
-  assert.ok(Math.abs(b.origin[0] + b.size[0] - (place.w / 2 - at.u * SCALE)) < 1e-9, 'back copy is mirrored');
-  assert.ok(Math.abs(f.origin[1] + f.size[1] - (100 + place.h - at.v * SCALE)) < 1e-9);
+test('panel cubes: above y0, icons on their slot, front and mirrored back, counts in front', () => {
+  const spec = { stacks: [{ item: 'stone', count: 64 }, { item: 'dirt', count: 1 }], mode: 'side', titles: [0] };
+  const c = panelCubes(spec, 100, 1, item => (item === 'stone' ? { texture: 'textures/blocks/stone' } : { colour: 0 }));
+  const [frameF, frameB] = c.panel;
+  assert.equal(frameF.origin[1], 100);
+  assert.ok(frameF.origin[2] < 0 && frameB.origin[2] > 0);
+  const W = CHEST_W * SCALE;
+  const [f, b] = c.icons.get('textures/blocks/stone');
+  const at = slotIcon(0);
+  assert.ok(Math.abs(f.origin[0] - (-W / 2 + at.x * SCALE)) < 1e-3);
+  assert.ok(Math.abs(b.origin[0] + b.size[0] - (W / 2 - at.x * SCALE)) < 1e-3, 'back copy is mirrored');
+  assert.ok(f.origin[2] < frameF.origin[2] && b.origin[2] > frameB.origin[2]);
+  // stack of 64 gets a number quad in front of the icon; stack of 1 none; dirt gets a colour quad
+  const front = c.panel.filter(q => q.uv.north);
+  assert.equal(front.length, 1 + 1 + 1 + 1); // frame, title, number, colour square
+  assert.ok(Math.min(...front.map(q => q.origin[2])) < f.origin[2]);
+  assert.equal(c.bounds.min[1], 100);
+  const stacked = panelCubes({ stacks: Array.from({ length: 120 }, () => ({ item: 'stone', count: 64 })), mode: 'stacked', titles: [0, 0, 0] }, 100, 1, () => null);
+  assert.ok(stacked.bounds.max[1] - 100 > 3 * CHEST_H * SCALE - 1, 'three chests on top of each other');
+  assert.ok(stacked.bounds.max[0] - stacked.bounds.min[0] < CHEST_W * SCALE + 1e-3);
   assert.deepEqual(iconRects('oak_slab'), [[0, 8, 16, 8]]);
   assert.equal(iconRects('oak_stairs').length, 2);
   for (const it of ['white_carpet', 'oak_fence', 'oak_fence_gate', 'glass_pane', 'cobblestone_wall', 'stone_button', 'stone_pressure_plate']) {
@@ -131,13 +134,32 @@ test('panel geometry and icons: above y0, icons sit on their slot, front and mir
   assert.deepEqual(iconRects('oak_planks'), [[0, 0, 16, 16]]);
 });
 
+test('pose steps: 11 equal cumulative steps to 100%, merged when there are fewer layers', () => {
+  const big = poseSteps(33);
+  assert.equal(big.steps.length, POSE_STEPS);
+  assert.deepEqual(big.steps[0], { from: 1, to: 3, poses: [2, 2] });
+  assert.deepEqual(big.steps.at(-1), { from: 31, to: 33, poses: [12, 12] });
+  assert.equal(big.poseFrom[3], 3); // layer 4 from pose 3
+  const small = poseSteps(5);
+  assert.deepEqual(small.steps.map(s => [s.from, s.to, ...s.poses]), [[1, 1, 2, 3], [2, 2, 4, 5], [3, 3, 6, 7], [4, 4, 8, 9], [5, 5, 10, 12]]);
+  assert.deepEqual(small.poseFrom, [2, 4, 6, 8, 10]);
+  const one = poseSteps(1);
+  assert.deepEqual(one.steps, [{ from: 1, to: 1, poses: [2, 12] }]);
+  // every layer is covered exactly once
+  for (const n of [1, 2, 7, 11, 12, 37, 100]) {
+    const { steps } = poseSteps(n);
+    assert.equal(steps[0].from, 1); assert.equal(steps.at(-1).to, n); assert.equal(steps.at(-1).poses[1], 12);
+    for (let i = 1; i < steps.length; i++) { assert.equal(steps[i].from, steps[i - 1].to + 1); assert.equal(steps[i].poses[0], steps[i - 1].poses[1] + 1); }
+  }
+});
+
 test('itemBlocks picks a placed block for every item', () => {
   const m = materials(tree);
   const reps = itemBlocks(tree);
   for (const r of m.rows) assert.ok(reps.get(r.item), r.item);
 });
 
-test('pack contains the chest panel above the stand head, shown only for "<name>:list"', () => {
+test('pack: chest panels above the stand head, by name and pose; icons cost no controllers', () => {
   const p = newProject('T');
   p.buildings = [{ name: 'tree', anchor: 'centre', structure: tree }];
   const { files } = buildPack(p);
@@ -146,27 +168,37 @@ test('pack contains the chest panel above the stand head, shown only for "<name>
   assert.ok(files['textures/ghost/tree_list.png']);
   const d = JSON.parse(files['entity/armor_stand.entity.json'])['minecraft:client_entity'].description;
   const list = d.render_controllers.find(r => typeof r === 'object' && r['controller.render.ghost.tree.list']);
-  assert.equal(list['controller.render.ghost.tree.list'], "query.is_name_any('tree:list')");
-  // panel sits just above the stand's head, whatever the build's height
-  const model = buildGhost(tree);
-  const panel = JSON.parse(files['models/entity/ghost/tree/list.geo.json'])['minecraft:geometry'][0];
-  const y0 = panel.bones[0].cubes[0].origin[1];
-  assert.equal(y0, PANEL_Y);
-  const top = y0 + panel.bones[0].cubes[0].size[1];
-  // stand geometry bounds reach the panel top (otherwise it is culled when the stand is off-screen)
-  const stand = JSON.parse(files['models/entity/ghost/armor_stand_ghost.geo.json'])['minecraft:geometry'][0].description;
-  assert.ok(stand.visible_bounds_height * 16 + (stand.visible_bounds_offset[1] - stand.visible_bounds_height / 2) * 16 >= top);
-  // icons ride in the core geometries: no extra controllers, enabled for ":list" with a list_icons bone
-  const ctrlCount = d.render_controllers.length;
-  assert.equal(ctrlCount, 1 + model.cores.length + 2); // vanilla + cores + shell + list
+  assert.equal(list['controller.render.ghost.tree.list'], "query.is_name_any('tree', 'tree:list')");
   const rcs = JSON.parse(files['render_controllers/ghost_tree.render_controllers.json']).render_controllers;
-  const withIcons = Object.entries(rcs).filter(([, c]) => c.part_visibility?.some(v => 'list_icons' in v));
+  const P = 'variable.armor_stand.pose_index';
+  const vis = Object.assign({}, ...rcs['controller.render.ghost.tree.list'].part_visibility);
+  assert.equal(vis.list_full, `(query.is_name_any('tree:list') && ${P} == 0) || (query.is_name_any('tree') && ${P} == 1)`);
+  assert.equal(vis.list_full_v, `query.is_name_any('tree:list') && ${P} != 0`);
+  assert.equal(vis.list_step_1, `query.is_name_any('tree') && ${P} == 2`);
+  assert.equal(vis.list_step_11, `query.is_name_any('tree') && ${P} == 12`);
+  // panel bottom just above the stand's head, whatever the build's height
+  const model = buildGhost(tree);
+  const geo = JSON.parse(files['models/entity/ghost/tree/list.geo.json'])['minecraft:geometry'][0];
+  assert.equal(geo.bones.length, 2 + POSE_STEPS);
+  for (const bone of geo.bones) assert.equal(Math.min(...bone.cubes.map(c => c.origin[1])), PANEL_Y, bone.name);
+  const top = Math.max(...geo.bones.flatMap(bn => bn.cubes.map(c => c.origin[1] + c.size[1])));
+  const stand = JSON.parse(files['models/entity/ghost/armor_stand_ghost.geo.json'])['minecraft:geometry'][0].description;
+  assert.ok((stand.visible_bounds_height / 2 + stand.visible_bounds_offset[1]) * 16 >= top, 'stand bounds reach the panel top');
+  // icons ride in the core geometries: no extra controllers
+  assert.equal(d.render_controllers.length, 1 + model.cores.length + 2); // vanilla + cores + shell + list
+  const withIcons = Object.entries(rcs).filter(([, c]) => c.part_visibility?.some(v => Object.keys(v)[0].startsWith('icons_')));
   assert.ok(withIcons.length > 0);
   for (const [name, c] of withIcons) {
     const entry = d.render_controllers.find(r => typeof r === 'object' && r[name]);
     assert.match(entry[name], /'tree:list'/);
-    assert.deepEqual(c.part_visibility.find(v => 'list_icons' in v), { list_icons: "query.is_name_any('tree:list')" });
-    // the layers stay hidden under "tree:list"
-    for (const v of c.part_visibility) if (Object.keys(v)[0].startsWith('layer_')) assert.doesNotMatch(Object.values(v)[0], /tree:list/);
+    for (const v of c.part_visibility) {
+      const [bone, cond] = Object.entries(v)[0];
+      if (bone.startsWith('icons_')) assert.equal(cond, vis[bone.replace('icons_', 'list_')]);
+      if (bone.startsWith('layer_')) assert.doesNotMatch(cond, /tree:list/); // ghost hidden under ":list"
+    }
   }
+  // layers build up with the pose under the plain name
+  const shell = Object.assign({}, ...rcs['controller.render.ghost.tree.shell'].part_visibility);
+  assert.equal(shell.layer_1, "query.is_name_any('tree', 'tree:1', 'tree:2')");
+  assert.equal(shell[`layer_${model.layerCount}`], `query.is_name_any('tree:${model.layerCount}') || (query.is_name_any('tree') && (${P} <= 1 || ${P} >= 12))`);
 });

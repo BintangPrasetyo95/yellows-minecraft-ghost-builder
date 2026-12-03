@@ -59,7 +59,7 @@ test('layer bones and part_visibility', () => {
   assert.deepEqual(rc.part_visibility, [
     { '*': false },
     { layer_1: "query.is_name_any('hut', 'hut:1', 'hut:2')" }, // shell also shows under layer 2
-    { layer_2: "query.is_name_any('hut', 'hut:2')" },
+    { layer_2: "query.is_name_any('hut:2') || (query.is_name_any('hut') && (variable.armor_stand.pose_index <= 1 || variable.armor_stand.pose_index >= 7))" }, // builds up with the pose
   ]);
   const core = JSON.parse(files['render_controllers/ghost_hut.render_controllers.json']).render_controllers['controller.render.ghost.hut.planks_oak'];
   assert.deepEqual(core.part_visibility[1], { layer_1: "query.is_name_any('hut', 'hut:1')" }, 'cores: current layer only');
