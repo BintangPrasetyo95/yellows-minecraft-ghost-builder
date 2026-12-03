@@ -237,7 +237,7 @@ function card(b) {
 }
 
 function usageText(/** @type {string} */ name, /** @type {number} */ layers) {
-  return name ? `Rename the stand "${name}" for the whole build, "${name}:1" … "${name}:${layers}" for one layer (with the shells of the layer below), or "${name}:list" for the materials list.` : '';
+  return name ? `Rename the stand "${name}" for the whole build, "${name}:1" … "${name}:${layers}" for one layer (with the shells of the layer below), or "${name}:list" for the materials as double chests above the stand.` : '';
 }
 
 function updateDownload() {

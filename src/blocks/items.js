@@ -131,3 +131,17 @@ export function materialsText(name, s) {
   ];
   return lines.join('\n');
 }
+
+/**
+ * One palette entry per item, used to pick the item's icon texture.
+ * @param {Structure} s @returns {Map<string, PaletteEntry>}
+ */
+export function itemBlocks(s) {
+  /** @type {Map<string, PaletteEntry>} */
+  const out = new Map();
+  for (const e of s.palette) {
+    const it = blockItem(e);
+    if (it && !out.has(it.item)) out.set(it.item, e);
+  }
+  return out;
+}

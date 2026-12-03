@@ -14,8 +14,9 @@ import { isNameAny } from './names.js';
  * @param {number} [p.layerCount]  caps showBelow at the top layer
  * @param {boolean} [p.showBelow]  also show layer n-1 when the stand is named "<building>:<n>"
  *   (used for shells, so the layer below shows faintly, without its cores)
+ * @param {Record<string, string>} [p.extraBones]  other bones → Molang condition (e.g. the list icons)
  */
-export function renderController({ building, geometryKey, textureKey, materialKey, bones, ignoreLighting, showBelow, layerCount }) {
+export function renderController({ building, geometryKey, textureKey, materialKey, bones, ignoreLighting, showBelow, layerCount, extraBones = {} }) {
   return {
     geometry: `Geometry.${geometryKey}`,
     materials: [{ '*': `Material.${materialKey}` }],
@@ -23,12 +24,13 @@ export function renderController({ building, geometryKey, textureKey, materialKe
     ...(ignoreLighting ? { ignore_lighting: true } : {}),
     part_visibility: [
       { '*': false },
-      ...bones.map(b => {
+      ...bones.filter(b => !(b in extraBones)).map(b => {
         const n = Number(b.slice('layer_'.length));
         const names = [building, `${building}:${n}`];
         if (showBelow && (layerCount === undefined || n < layerCount)) names.push(`${building}:${n + 1}`);
         return { [b]: isNameAny(names) };
       }),
+      ...Object.entries(extraBones).map(([b, cond]) => ({ [b]: cond })),
     ],
   };
 }
