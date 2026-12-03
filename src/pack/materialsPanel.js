@@ -52,11 +52,16 @@ export const SCALE = 8 / SLOT;
 // Front and back frames are apart so they never fight even if the material draws back faces.
 const FRAME_Z = 0.1, ICON_Z = 0.4, TEXT_Z = 0.8;
 // 3D icons: a cube of ICON_EDGE px seen from the inventory angle fits the 16 px icon area
-// (its outline is 1.63 × the edge tall). Its centre sits far enough out that the whole rotated
-// cube is in front of the frame; the stack numbers float in front of the cube.
+// (its outline is 1.63 × the edge tall). Real depth looked messy in game (seen from below, missing
+// faces showed and the numbers floated off their slots), so an always-on animation scales the icon
+// bones by ICON_FLATTEN in depth about the panel plane: the cubes become a flat drawing of a cube,
+// like the inventory. CUBE_Z is chosen so that, once flattened, the whole icon sits just in front of
+// the frame; the numbers sit just in front of the flattened icons.
 const ICON_EDGE = 9.6;
-const CUBE_Z = FRAME_Z + 0.1 + ICON_EDGE * SCALE * 0.87;
-const COUNT_Z = CUBE_Z + ICON_EDGE * SCALE * 0.87 + 0.2;
+export const ICON_FLATTEN = 0.08;
+const ICON_R = ICON_EDGE * SCALE * 0.87; // furthest a rotated cube's corner reaches from its centre
+const CUBE_Z = (FRAME_Z + 0.2) / ICON_FLATTEN + ICON_R;
+const COUNT_Z = (CUBE_Z + ICON_R) * ICON_FLATTEN + 0.2;
 /**
  * Inventory view (spin 45° about the vertical, tilt the top 35.26° towards the viewer) in Bedrock's
  * x-then-y-then-z order, for the front copy (viewer at −Z) and the back copy (turned 180°).

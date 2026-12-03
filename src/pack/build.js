@@ -11,13 +11,15 @@ import { serializeProject, PROJECT_PATH } from './project.js';
 import { nameProblem, textureSlug, isNameAny, allNames, POSE } from './names.js';
 import { materials, materialsText, itemBlocks } from '../blocks/items.js';
 import { blockTextures } from '../blocks/textures.js';
-import { chestStacks, chestCount, chestTitle, renderPanelTexture, panelCubes, iconBoxes, ICON_SHOWN } from './materialsPanel.js';
+import { chestStacks, chestCount, chestTitle, renderPanelTexture, panelCubes, iconBoxes, ICON_SHOWN, ICON_FLATTEN } from './materialsPanel.js';
 /** @typedef {import('../types.js').Project} Project */
 /** @typedef {import('../types.js').PackFiles} PackFiles */
 /** @typedef {import('../types.js').GhostModel} GhostModel */
 /** @typedef {[number, number, number]} RGB */
 
 export const STAND_GEOMETRY = 'geometry.armor_stand.ghost';
+/** Always-on animation that flattens the 3D chest icons onto the panel (see ICON_FLATTEN). */
+export const ICON_ANIMATION = 'animation.ghost.flat_icons';
 /** Bottom of the materials panel in model units: just above the armor stand's head. */
 export const PANEL_Y = 36;
 /** Faces tried, in order, for an item's icon texture (the first one the building has a core for). */
@@ -99,6 +101,8 @@ export function buildPack(project) {
   const geometry = {};
   /** @type {Record<string, string>[]} */
   const controllers = [];
+  /** Icon bone names (shared by every building), flattened by ICON_ANIMATION. */
+  const iconBoneNames = new Set();
   const json = (/** @type {any} */ o) => JSON.stringify(o);
   // Largest visible bounds of any building, for the stand's own geometry (see standGeometry).
   let boundsW = 0, boundsH = 0;
@@ -166,6 +170,7 @@ export function buildPack(project) {
       const c = panelCubes(p.spec, PANEL_Y, titles.length, item => icons.get(item) ?? null);
       listBones.push({ name: `list_${p.bone}`, pivot: [0, 0, 0], cubes: c.panel });
       iconConds[`icons_${p.bone}`] = p.cond;
+      iconBoneNames.add(`icons_${p.bone}`);
       for (const [tex, cubes] of c.icons) {
         const list = iconBones.get(tex) ?? [];
         list.push({ name: `icons_${p.bone}`, pivot: [0, 0, 0], cubes });
@@ -249,7 +254,16 @@ export function buildPack(project) {
 
   files['manifest.json'] = JSON.stringify(manifest(project.pack, names), null, 2);
   files['pack_icon.png'] = buildPackIcon();
-  files['entity/armor_stand.entity.json'] = JSON.stringify(armorStandEntity({ textures, geometry, controllers }), null, 1);
+  /** @type {Record<string, string>} */
+  const animations = {};
+  if (iconBoneNames.size) {
+    files['animations/ghost_icons.animation.json'] = JSON.stringify({
+      format_version: '1.8.0',
+      animations: { [ICON_ANIMATION]: { loop: true, bones: Object.fromEntries([...iconBoneNames].sort().map(n => [n, { scale: [1, 1, ICON_FLATTEN] }])) } },
+    }, null, 1);
+    animations.ghost_flat_icons = ICON_ANIMATION;
+  }
+  files['entity/armor_stand.entity.json'] = JSON.stringify(armorStandEntity({ textures, geometry, controllers, animations }), null, 1);
   files[PROJECT_PATH] = serializeProject(project);
   return { files, models, warnings };
 }

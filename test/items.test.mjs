@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { blockItem, stackText, stackSize, materials, materialsText, itemLabel, itemBlocks } from '../src/blocks/items.js';
-import { chestStacks, chestCount, arrangeChests, renderPanelTexture, panelCubes, chestTitle, slotIcon, iconBoxes, ICON_ROT_FRONT, ICON_ROT_BACK, FONT, PER_CHEST, SCALE, CHEST_W, CHEST_H } from '../src/pack/materialsPanel.js';
+import { chestStacks, chestCount, arrangeChests, renderPanelTexture, panelCubes, chestTitle, slotIcon, iconBoxes, ICON_ROT_FRONT, ICON_ROT_BACK, ICON_FLATTEN, FONT, PER_CHEST, SCALE, CHEST_W, CHEST_H } from '../src/pack/materialsPanel.js';
 import { buildGhost } from '../src/mesh/build.js';
-import { buildPack, PANEL_Y, poseSteps, POSE_STEPS } from '../src/pack/build.js';
+import { buildPack, PANEL_Y, poseSteps, POSE_STEPS, ICON_ANIMATION } from '../src/pack/build.js';
 import { validatePack } from '../src/pack/validate.js';
 import { newProject } from '../src/pack/project.js';
 import { parseStructure } from '../src/structure/parse.js';
@@ -137,11 +137,16 @@ test('panel cubes: above y0, icons on their slot, front and mirrored back, count
   assert.deepEqual(bu.rotation, ICON_ROT_BACK);
   assert.ok(fu.pivot[2] < 0 && bu.pivot[2] > 0);
   assert.ok(Math.abs(fu.pivot[0] + bu.pivot[0]) < 1e-3, 'back copy mirrored');
-  // the rotated cube (radius ≤ edge·0.87) stays in front of the frame and behind the numbers
-  const edge = fu.size[0];
-  const num = cube.panel.find(q => q.uv.north && q.size[0] < 6 && q.origin[2] < -1);
+  // once the animation flattens depth (scale ICON_FLATTEN about z = 0), the rotated cube
+  // (radius ≤ edge·0.87) sits between the frame and the numbers, close to the panel
+  const edge = fu.size[0]; // the stairs' bottom box spans the full icon width
+  const num = cube.panel.find(q => q.uv.north && q.size[0] < 6 && q.origin[2] < -0.5);
   assert.ok(num, 'number quad in front');
-  assert.ok(fu.pivot[2] + edge * 0.87 < -0.1 && fu.pivot[2] - edge * 0.87 > num.origin[2]);
+  const near = (fu.pivot[2] + edge * 0.87) * ICON_FLATTEN, far = (fu.pivot[2] - edge * 0.87) * ICON_FLATTEN;
+  const frame = cube.panel.find(q => q.uv.north && q.size[0] > 70);
+  assert.ok(near < frame.origin[2], `icon in front of frame (${near})`);
+  assert.ok(far > num.origin[2], `numbers in front of icon (${far} vs ${num.origin[2]})`);
+  assert.ok(num.origin[2] > -2, 'numbers stay close to the panel');
   // shapes
   assert.deepEqual(iconBoxes('stone', e('stone')), [[0, 0, 0, 16, 16, 16]]);
   assert.deepEqual(iconBoxes('oak_slab', e('oak_slab')), [[0, 0, 0, 16, 8, 16]]);
@@ -218,6 +223,15 @@ test('pack: chest panels above the stand head, by name and pose; icons cost no c
       if (bone.startsWith('layer_')) assert.doesNotMatch(cond, /tree:list/); // ghost hidden under ":list"
     }
   }
+  // an always-on animation flattens every icon bone; vanilla animations are kept
+  const anim = JSON.parse(files['animations/ghost_icons.animation.json']).animations[ICON_ANIMATION];
+  assert.equal(anim.loop, true);
+  for (const [, c] of withIcons) for (const v of c.part_visibility) {
+    const bone = Object.keys(v)[0];
+    if (bone.startsWith('icons_')) assert.deepEqual(anim.bones[bone], { scale: [1, 1, ICON_FLATTEN] }, bone);
+  }
+  assert.equal(d.animations.ghost_flat_icons, ICON_ANIMATION);
+  assert.ok(d.scripts.animate.includes('ghost_flat_icons') && d.scripts.animate.includes('controller.pose'));
   // layers build up with the pose under the plain name
   const shell = Object.assign({}, ...rcs['controller.render.ghost.tree.shell'].part_visibility);
   assert.equal(shell.layer_1, "query.is_name_any('tree', 'tree:1', 'tree:2')");

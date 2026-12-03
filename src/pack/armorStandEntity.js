@@ -10,13 +10,16 @@ export const SHELL_MATERIAL = 'ghost_shell';
  * @param {Record<string, string>} add.textures      key → texture path
  * @param {Record<string, string>} add.geometry      key → geometry identifier
  * @param {Record<string, string>[]} add.controllers [{ "controller.render.ghost.x": "<molang>" }]
+ * @param {Record<string, string>} [add.animations] key → animation id, run always (added to scripts.animate)
  */
-export function armorStandEntity({ textures, geometry, controllers }) {
+export function armorStandEntity({ textures, geometry, controllers, animations = {} }) {
   const entity = JSON.parse(JSON.stringify(vanilla));
   const d = entity['minecraft:client_entity'].description;
   Object.assign(d.materials, { [CORE_MATERIAL]: 'entity_alphatest', [SHELL_MATERIAL]: 'entity_alphablend' });
   Object.assign(d.textures, textures);
   Object.assign(d.geometry, geometry);
   d.render_controllers.push(...controllers);
+  Object.assign(d.animations, animations);
+  d.scripts.animate.push(...Object.keys(animations));
   return entity;
 }
