@@ -33,10 +33,11 @@
           <option value="2">12/16 (smaller)</option>
         </select>
       </label>
-      <label class="btn secondary">Open existing pack…<input type="file" id="open-pack" accept=".mcpack,.zip" hidden></label>
+      <button id="new-pack" class="btn secondary" type="button">New pack</button>
+      <label class="btn secondary">Open existing pack…<input type="file" id="open-pack" accept=".mcpack,.zip,application/zip,application/octet-stream" hidden></label>
     </div>
     <label class="drop" id="drop">
-      <input type="file" id="files" accept=".mcstructure" multiple hidden>
+      <input type="file" id="files" multiple hidden>
       <span>Drop <code>.mcstructure</code> files here or tap to choose</span>
     </label>
     <section id="preview-wrap" class="preview-wrap" hidden>

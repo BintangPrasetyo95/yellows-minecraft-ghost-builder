@@ -5,7 +5,9 @@ import { buildGhost } from './mesh/build.js';
 import { buildPack, bumpVersion } from './pack/build.js';
 import { validatePack } from './pack/validate.js';
 import { zipPack, readPackProject } from './pack/zip.js';
-import { newProject } from './pack/project.js';
+import { newProject, serializeProject, parseProject } from './pack/project.js';
+import { loadSavedProject, saveProject, clearSavedProject, loadLegacyPackInfo } from './storage.js';
+import { fileKind } from './structure/fileKind.js';
 import { nameProblem, nameFromFile } from './pack/names.js';
 import { materials, itemLabel } from './blocks/items.js';
 /** @typedef {import('./types.js').Project} Project */
@@ -17,7 +19,6 @@ import { materials, itemLabel } from './blocks/items.js';
 // Provisional limits from spike S5 (PC). Per pack.
 const MAX_CUBES = 20000;
 const MAX_CONTROLLERS = 150;
-const PACK_KEY = 'ghostbuilder.pack'; // remembers UUIDs + version so re-exports replace the old pack
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const status = $('status');
@@ -35,6 +36,7 @@ const previewBox = $('preview');
 const previewTitle = $('preview-title');
 const layerRange = /** @type {HTMLInputElement} */ ($('layer'));
 const layerLabel = $('layer-label');
+const newPackBtn = $('new-pack');
 
 /** Building shown in the 3D preview. @type {Building | null} */
 let selected = null;
@@ -45,19 +47,33 @@ let previewFailed = false;
 let shownModel = null;
 
 /** @type {Project} */
-let project = loadPackInfo();
+let project = freshProject();
 
-function loadPackInfo() {
+/** New project; keeps the pack identity an older version of the page remembered. */
+function freshProject() {
   const p = newProject();
   p.settings = {};
-  try {
-    const saved = JSON.parse(localStorage.getItem(PACK_KEY) ?? 'null');
-    if (saved && saved.headerUuid && saved.moduleUuid && Array.isArray(saved.version)) p.pack = saved;
-  } catch { /* storage unavailable: start fresh */ }
+  const legacy = loadLegacyPackInfo();
+  if (legacy) p.pack = legacy;
   return p;
 }
-function savePackInfo() {
-  try { localStorage.setItem(PACK_KEY, JSON.stringify(project.pack)); } catch { /* ignore */ }
+
+// The project is saved in this browser (IndexedDB) shortly after every change, so it survives a
+// reload and later re-exports keep the same pack identity (and replace the old pack in game).
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let saveTimer;
+let saveWarned = false;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 400);
+}
+async function saveNow() {
+  clearTimeout(saveTimer);
+  const ok = await saveProject(serializeProject(project));
+  if (!ok && !saveWarned) {
+    saveWarned = true;
+    setStatus("This browser won't let the page save your work, so it will be gone after a reload. Your downloaded pack still contains everything: use Open existing pack to continue later.", true);
+  }
 }
 
 /**
@@ -89,6 +105,7 @@ function render() {
   cards.replaceChildren(...project.buildings.map(card));
   updateDownload();
   updatePreview();
+  scheduleSave();
 }
 
 async function updatePreview() {
@@ -151,6 +168,7 @@ function card(b) {
       showProblem();
       usage.textContent = usageText(b.name, m.layerCount);
       if (b === selected) { previewTitle.textContent = b.name || '(unnamed)'; updateLayerLabel(); }
+      scheduleSave();
       updateDownload();
     },
   });
@@ -176,6 +194,8 @@ function card(b) {
   layerSelect.addEventListener('change', showLayer);
   showLayer();
   const warn = [];
+  if (m.cubeCount > MAX_CUBES) warn.push(h('p', { class: 'warn', textContent: `This building alone is ${m.cubeCount.toLocaleString()} cubes (2 per block). Above ${MAX_CUBES.toLocaleString()} it may lag, on phones even sooner. Split the structure into smaller parts, or use one layer at a time ("${b.name}:3").` }));
+  if (m.cores.length + 1 > MAX_CONTROLLERS) warn.push(h('p', { class: 'warn', textContent: `${m.cores.length + 1} textures: above ${MAX_CONTROLLERS} it may lag.` }));
   if (m.unknown.length) warn.push(h('p', { class: 'warn', textContent: `Shown in magenta (unknown): ${m.unknown.join(', ')}` }));
   const skipped = Object.entries(m.skipped);
   if (skipped.length) warn.push(h('p', { class: 'muted', textContent: `Not shown: ${skipped.map(([n, c]) => `${n} × ${c}`).join(', ')}` }));
@@ -186,6 +206,20 @@ function card(b) {
       h('label', { class: 'field' }, ['Name ', nameInput]),
       h('label', { class: 'field' }, ['Placement ', anchor]),
       h('button', { class: 'btn secondary small', textContent: b === selected ? 'In preview' : 'Preview', disabled: b === selected, onclick: () => { selected = b; layerRange.value = '0'; render(); previewWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }),
+      h('label', { class: 'btn secondary small' }, ['Replace file…', h('input', {
+        type: 'file', hidden: true,
+        onchange: async (/** @type {Event} */ ev) => {
+          const input = /** @type {HTMLInputElement} */ (ev.target);
+          const f = input.files?.[0];
+          if (!f) return;
+          try {
+            b.structure = parseStructure(await f.arrayBuffer());
+            if (b === selected) shownModel = null;
+            render();
+            setStatus(`Replaced the structure of "${b.name}" with ${f.name}.`);
+          } catch (e) { setStatus(`${f.name}: ${e instanceof Error ? e.message : e}`, true); }
+        },
+      })]),
       h('button', { class: 'btn secondary small', textContent: 'Remove', onclick: () => { project.buildings = project.buildings.filter(x => x !== b); render(); } }),
     ]),
     err,
@@ -215,6 +249,8 @@ function updateDownload() {
   if (cubes > MAX_CUBES) notes.push(`Over ${MAX_CUBES.toLocaleString()} cubes: may lag, especially on phones.`);
   if (controllers > MAX_CONTROLLERS) notes.push(`Over ${MAX_CONTROLLERS} textures: may lag.`);
   if (bad) notes.push('Fix the building names first.');
+  const [ma, mi, pa] = project.pack.version;
+  if (project.buildings.length && pa > 0) notes.push(`Downloads v${ma}.${mi}.${pa + 1}, which replaces v${ma}.${mi}.${pa} in game.`);
   downloadNote.textContent = notes.join(' ');
   downloadNote.className = cubes > MAX_CUBES || controllers > MAX_CONTROLLERS || bad ? 'warn' : 'muted';
 }
@@ -231,6 +267,10 @@ function uniqueName(file) {
 async function addFiles(list) {
   const errors = [];
   for (const f of list ?? []) {
+    const k = fileKind(f.name);
+    if (k.kind === 'unsupported') { errors.push(k.message ?? f.name); continue; }
+    if (k.kind === 'pack') { await openExisting(f); continue; }
+    if (f.size === 0) { errors.push(`${f.name}: the file is empty.`); continue; }
     try {
       const structure = parseStructure(await f.arrayBuffer());
       project.buildings.push({ name: uniqueName(f.name), anchor: 'centre', structure });
@@ -253,7 +293,7 @@ async function download() {
     if (problems.length) throw new Error(`Pack self-check failed: ${problems.slice(0, 3).join('; ')}`);
     const blob = await zipPack(files);
     project = { ...project, pack: next.pack };
-    savePackInfo();
+    await saveNow();
     const a = h('a', { href: URL.createObjectURL(blob), download: `${project.pack.name.replace(/[^\w-]+/g, '_')}.mcpack` });
     document.body.append(a);
     a.click();
@@ -271,8 +311,9 @@ async function openExisting(/** @type {File} */ file) {
     const p = await readPackProject(file);
     if (project.buildings.length && !confirm('Replace the buildings on this page with the ones from the pack?')) return;
     project = p;
-    savePackInfo();
+    selected = null;
     render();
+    await saveNow();
     setStatus(`Opened "${p.pack.name}" v${p.pack.version.join('.')} with ${p.buildings.length} building(s). Add or change buildings, then download to update it.`);
   } catch (e) {
     setStatus(e instanceof Error ? e.message : String(e), true);
@@ -290,11 +331,28 @@ drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', e => {
   e.preventDefault();
   drop.classList.remove('over');
-  const files = [...(e.dataTransfer?.files ?? [])];
-  const packs = files.filter(f => /\.(mcpack|zip)$/i.test(f.name));
-  if (packs[0]) openExisting(packs[0]);
-  addFiles(files.filter(f => !packs.includes(f)));
+  addFiles([...(e.dataTransfer?.files ?? [])]);
+});
+newPackBtn.addEventListener('click', async () => {
+  if (project.buildings.length && !confirm('Start a new, empty pack? The buildings on this page will be cleared. (Packs you already downloaded keep everything and can be reopened.)')) return;
+  await clearSavedProject();
+  project = newProject();
+  project.settings = {};
+  selected = null;
+  render();
+  setStatus('New pack started. It gets a new ID, so in game it installs next to your old Ghost Builder pack: use only one at a time.');
 });
 
-render();
-setStatus('Ready. Add .mcstructure files to start.');
+(async () => {
+  const saved = await loadSavedProject();
+  if (saved) {
+    try {
+      project = parseProject(saved);
+      render();
+      setStatus(project.buildings.length ? `Welcome back: restored "${project.pack.name}" with ${project.buildings.length} building(s).` : 'Ready. Add .mcstructure files to start.');
+      return;
+    } catch { /* damaged save: start fresh */ }
+  }
+  render();
+  setStatus('Ready. Add .mcstructure files to start.');
+})();

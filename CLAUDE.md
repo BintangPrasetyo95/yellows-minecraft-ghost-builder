@@ -19,5 +19,6 @@ Static web app that converts Minecraft Bedrock `.mcstructure` files into a **res
 - Local preview (optional): any static server, e.g. `python -m http.server`. Opening `index.html` directly via `file://` will not work because browsers block ES modules there.
 
 ## Code style
-- Pure functions for parsing / mesh / pack generation, with no imports of `three`, `jszip` or the DOM, so they run in Node tests. DOM code only in `main.js` and `preview/`; JSZip only in `pack/zip.js`.
+- Pure functions for parsing / mesh / pack generation, with no imports of `three`, `jszip` or the DOM, so they run in Node tests. DOM code only in `main.js` and `preview/`; JSZip only in `pack/zip.js`; browser storage (IndexedDB/localStorage) only in `storage.js`.
+- Browser checks: headless Chrome's `--virtual-time-budget` freezes IndexedDB, so drive Chrome over the DevTools protocol (`--remote-debugging-port`, Node's built-in `WebSocket`) for anything that saves or loads.
 - Test fixtures go in `test/fixtures/`. Every bug fix gets a test.
